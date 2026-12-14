@@ -1,0 +1,378 @@
+"""
+Face / checkerboard delay task (Florent Meyniel's design) - PsychoPy skeleton.
+
+Run structure (one run):
+  96 trial slots in random order:
+    - 72 F/C trials: delta = t_face - t_checker in {-800,-300,-100,+100,+300,+800} ms, 12 each
+    - 12 F/F trials and 12 C/C trials, inter-stimulus delay drawn from {100, 300, 800} ms
+      (a few of them are catch trials: the same stimulus repeated -> participant presses a button;
+       participants never respond in F/C trials)
+  Checkerboards are horizontal rectangles only, in several variants (check size x contrast phase).
+  Each slot lasts D ~ U(3.8, 5.3) s (from first stimulus of a trial to first stimulus of the next).
+  Each stimulus is shown for ~50 ms.
+
+All timing is done in screen FRAMES (120 Hz -> 1 frame = 8.33 ms).
+The run starts at the first scanner trigger (TTL converted to a key press).
+
+Usage:
+  python delay_task.py            # normal run (waits for the scanner trigger)
+  python delay_task.py --preview  # shows every checkerboard variant and a few faces, no trigger
+  python delay_task.py --hz 60    # test on a 60 Hz screen (all timings converted to 60 Hz frames)
+"""
+
+import csv
+import glob
+import os
+import sys
+import zlib
+
+import numpy as np
+from psychopy import core, event, gui, logging, monitors, visual
+
+# =============================================================================
+# PARAMETERS - check every TODO before using this on the scanner
+# =============================================================================
+
+# --- Display ---
+REFRESH_HZ = 120                  # ISEULT display (confirmed)
+if "--hz" in sys.argv:            # e.g. "--hz 60" to test on a 60 Hz laptop without editing this file
+    REFRESH_HZ = int(sys.argv[sys.argv.index("--hz") + 1])
+SCREEN_RES = (1920, 1080)         # TODO: resolution of the scanner display (pixels)
+SCREEN_WIDTH_CM = 60.0            # TODO: physical width of the screen (cm)
+VIEW_DIST_CM = 100.0              # TODO: eye-to-screen distance, via the mirror (cm)
+FULLSCREEN = True
+BG_COLOR = [0, 0, 0]              # mid-gray in PsychoPy rgb space (-1..1)
+
+# --- Keys ---
+TRIGGER_KEY = "t"                 # key sent by the scanner TTL (confirmed); 1st trigger comes after the dummy scans
+RESPONSE_KEYS = ["1", "2", "3", "4"]  # TODO: keys sent by the response box buttons (check with key_test.py)
+QUIT_KEY = "escape"
+
+# --- Design ---
+DELAYS_MS = [100, 300, 800]       # |delta| for F/C trials; ISI for F/F and C/C trials
+N_REP_FC = 12                     # repeats per signed F/C condition (6 conditions -> 72 trials)
+N_SAME_CAT = 12                   # F/F trials and C/C trials per run (ISI balanced over DELAYS_MS)
+N_CATCH_FF = 2                    # TODO: number of catch trials among the F/F trials (same face twice)
+N_CATCH_CC = 2                    # TODO: number of catch trials among the C/C trials (identical checkerboard twice)
+D_RANGE_S = (3.8, 5.3)            # slot duration, uniform
+STIM_MS = 50                      # stimulus duration (converted to frames below)
+LEAD_IN_S = 0.0                   # blank time after the 1st trigger (0: the 1st trigger already comes after the dummy scans)
+TAIL_S = 0.0                      # blank time after the last slot (e.g. 10-15 s to let the BOLD return)
+
+# --- Faces ---
+HERE = os.path.dirname(os.path.abspath(__file__))
+FACE_DIR = os.path.join(HERE, "stimuli", "faces")  # fLoc 'adult' faces (144 x 1024x1024 grayscale jpg)
+FACE_SIZE_DEG = 4.0               # TODO: size of the whole image (deg); the face itself is ~half of it
+
+# --- Checkerboards (horizontal rectangles) ---
+CHECKER_LONG_DEG = 12.0           # TODO: long side of the rectangle (deg)
+CHECKER_SHORT_DEG = 3.0           # TODO: short side of the rectangle (deg)
+CHECK_SF_OPTIONS = [0.5, 1.0]     # spatial frequency variants (cycles/deg; 1 cycle = 2 checks)
+PHASE_OPTIONS = [0.0, 0.5]        # phase variants (cycles); 0.5 = contrast-inverted checkerboard
+CENTRAL_HOLE_DEG = 0.0            # >0: blank central disc (diameter, deg) to avoid overlap with the face
+ORIENTATIONS = ["horizontal"]      # horizontal only (decided); add "vertical" to bring it back
+
+OUT_DIR = os.path.join(HERE, "data")
+
+# =============================================================================
+# DESIGN
+# =============================================================================
+
+FRAME_S = 1.0 / REFRESH_HZ
+
+
+def ms_to_frames(ms):
+    frames = ms / 1000.0 * REFRESH_HZ
+    if abs(frames - round(frames)) > 1e-6:
+        raise ValueError(f"{ms} ms is not a whole number of frames at {REFRESH_HZ} Hz")
+    return int(round(frames))
+
+
+STIM_FRAMES = ms_to_frames(STIM_MS)   # 6 frames at 120 Hz, 3 frames at 60 Hz
+
+
+def balanced_isis(n, rng):
+    isis = [DELAYS_MS[i % len(DELAYS_MS)] for i in range(n)]
+    rng.shuffle(isis)
+    return isis
+
+
+def n_faces_needed():
+    """FC trials need 1 face, non-catch FF trials 2, catch FF trials 1."""
+    n_fc = 2 * len(DELAYS_MS) * N_REP_FC
+    return n_fc + 2 * (N_SAME_CAT - N_CATCH_FF) + N_CATCH_FF
+
+
+def make_trials(rng):
+    """One dict per trial slot, in presentation order."""
+    trials = []
+    for d in DELAYS_MS:
+        for sign in (-1, +1):
+            # checkerboard orientation balanced within each signed F/C condition (only one for now)
+            oris = [ORIENTATIONS[i % len(ORIENTATIONS)] for i in range(N_REP_FC)]
+            for ori in oris:
+                trials.append({"type": "FC", "delta_ms": sign * d, "catch": False, "fc_ori": ori})
+    for cat, n_catch in (("FF", N_CATCH_FF), ("CC", N_CATCH_CC)):
+        isis = balanced_isis(N_SAME_CAT, rng)
+        catch_idx = set(rng.choice(N_SAME_CAT, size=n_catch, replace=False).tolist())
+        for i, isi in enumerate(isis):
+            trials.append({"type": cat, "delta_ms": isi, "catch": i in catch_idx, "fc_ori": ""})
+    rng.shuffle(trials)
+
+    lead = int(round(LEAD_IN_S * REFRESH_HZ))
+    start = lead
+    for i, t in enumerate(trials):
+        t["trial"] = i
+        t["slot_frames"] = int(round(rng.uniform(*D_RANGE_S) * REFRESH_HZ))
+        t["start_frame"] = start
+        start += t["slot_frames"]
+    total_frames = start + int(round(TAIL_S * REFRESH_HZ))
+    return trials, total_frames
+
+
+def assign_stimuli(trials, face_files, n_variants_per_ori, rng):
+    """Attach the two stimulus events of each trial: (frame, kind, stimulus id)."""
+    faces = [str(f) for f in rng.permutation(face_files)]
+    oris = list(ORIENTATIONS)
+
+    def next_face():
+        if not faces:
+            raise RuntimeError("Not enough face images for one run (each trial needs a new face)")
+        return faces.pop()
+
+    def checker(ori):
+        return (str(ori), int(rng.integers(n_variants_per_ori)))
+
+    all_checkers = [(str(o), k) for o in oris for k in range(n_variants_per_ori)]
+
+    events = []
+    for t in trials:
+        s, lag = t["start_frame"], ms_to_frames(abs(t["delta_ms"]))
+        if t["type"] == "FC":
+            face, chk = next_face(), checker(t["fc_ori"])
+            if t["delta_ms"] < 0:        # face first
+                pair = [("face", face), ("checker", chk)]
+            else:                        # checkerboard first
+                pair = [("checker", chk), ("face", face)]
+        elif t["type"] == "FF":
+            f1 = next_face()
+            f2 = f1 if t["catch"] else next_face()
+            pair = [("face", f1), ("face", f2)]
+        else:  # CC
+            if t["catch"]:               # catch = the identical checkerboard shown twice
+                c1 = all_checkers[int(rng.integers(len(all_checkers)))]
+                c2 = c1
+            else:                        # two different checkerboards (differ in check size and/or phase)
+                a, b = rng.choice(len(all_checkers), size=2, replace=False)
+                c1, c2 = all_checkers[int(a)], all_checkers[int(b)]
+            pair = [("checker", c1), ("checker", c2)]
+        for k, (frame, (kind, stim)) in enumerate(zip((s, s + lag), pair)):
+            events.append({"trial": t["trial"], "type": t["type"], "catch": t["catch"],
+                           "delta_ms": t["delta_ms"], "order": k + 1, "kind": kind,
+                           "stim": stim, "frame": frame})
+    return events
+
+
+# =============================================================================
+# STIMULI
+# =============================================================================
+
+def make_window():
+    mon = monitors.Monitor("scanner_screen", width=SCREEN_WIDTH_CM, distance=VIEW_DIST_CM)
+    mon.setSizePix(SCREEN_RES)
+    win = visual.Window(size=SCREEN_RES, fullscr=FULLSCREEN, monitor=mon, units="deg",
+                        color=BG_COLOR, colorSpace="rgb", allowGUI=False, waitBlanking=True)
+    win.mouseVisible = False
+    return win
+
+
+def make_checkers(win):
+    """Pre-build every checkerboard variant: {orientation: [list of drawables]}."""
+    variants = {}
+    for ori in ORIENTATIONS:
+        size = ((CHECKER_LONG_DEG, CHECKER_SHORT_DEG) if ori == "horizontal"
+                else (CHECKER_SHORT_DEG, CHECKER_LONG_DEG))
+        variants[ori] = []
+        for sf in CHECK_SF_OPTIONS:
+            off = []
+            for side in size:
+                n_checks = side * sf * 2           # 1 cycle = 2 checks
+                if abs(n_checks - round(n_checks)) > 1e-6:
+                    print(f"WARNING: {side} deg at sf={sf} is {n_checks:.2f} checks: partial checks at the edges")
+                # PsychoPy centres the texture on the middle of a check: with an even number of
+                # checks that leaves half checks at both ends, so shift by half a check (0.25 cycle)
+                off.append(0.25 if int(round(n_checks)) % 2 == 0 else 0.0)
+            for ph in PHASE_OPTIONS:
+                # sqrXsqr = sign(sin x) * sign(sin y): shift x only. Shifting x AND y by half a
+                # cycle flips both signs and gives back the identical checkerboard.
+                stim = visual.GratingStim(win, tex="sqrXsqr", mask=None, size=size, sf=sf,
+                                          phase=(ph + off[0], off[1]), interpolate=False)
+                variants[ori].append([stim])
+    return variants
+
+
+def draw_checker(variants, stim, hole):
+    ori, idx = stim
+    for w in variants[ori][idx]:
+        w.draw()
+    if hole is not None:
+        hole.draw()
+
+
+def make_fixation(win):
+    return visual.ShapeStim(win, vertices=((0, -0.25), (0, 0.25), (0, 0), (-0.25, 0), (0.25, 0)),
+                            closeShape=False, lineWidth=2, lineColor="white")
+
+
+# =============================================================================
+# RUN
+# =============================================================================
+
+def check_refresh(win):
+    rate = win.getActualFrameRate(nIdentical=20, nMaxFrames=240, nWarmUpFrames=20)
+    print(f"Measured refresh rate: {rate}")
+    if rate is None or abs(rate - REFRESH_HZ) > 2:
+        print(f"WARNING: expected {REFRESH_HZ} Hz - timing will be wrong")
+
+
+def preview(win, variants, face_files, hole, fixation):
+    for ori in variants:
+        for idx in range(len(variants[ori])):
+            draw_checker(variants, (ori, idx), hole)
+            fixation.draw()
+            win.flip()
+            core.wait(1.0)
+    for f in face_files[:5]:
+        visual.ImageStim(win, image=f, size=FACE_SIZE_DEG).draw()
+        fixation.draw()
+        win.flip()
+        core.wait(1.0)
+
+
+def run(win, trials, events, total_frames, variants, face_stims, hole, fixation, out_prefix):
+    by_frame = {}
+    for i, ev in enumerate(events):
+        for f in range(ev["frame"], ev["frame"] + STIM_FRAMES):
+            by_frame[f] = i
+
+    fixation.draw()
+    win.flip()
+    print("Waiting for the scanner trigger...")
+    event.clearEvents()
+    event.waitKeys(keyList=[TRIGGER_KEY])
+    clock = core.Clock()             # t = 0 at the first trigger
+    # win.flip() returns logging.defaultClock time, a different timebase from clock: store the offset
+    flip_t0 = logging.defaultClock.getTime() - clock.getTime()
+
+    frames = []                      # one row per screen refresh
+    responses = []
+    triggers = [{"n": 1, "frame": "", "frame_flip_s": "", "time_s": 0.0}]   # 1st trigger defines t = 0
+    print("TR   1  frame     -  t =    0.000 s")
+    aborted = False
+    try:
+        for f in range(total_frames):
+            i = by_frame.get(f)
+            if i is not None:
+                ev = events[i]
+                if ev["kind"] == "face":
+                    face_stims[ev["stim"]].draw()
+                else:
+                    draw_checker(variants, ev["stim"], hole)
+            fixation.draw()          # drawn last so it stays visible on top of the stimuli
+            t_flip = win.flip() - flip_t0
+            if i is not None and f == events[i]["frame"]:
+                events[i]["onset_s"] = t_flip
+            frames.append({"frame": f, "flip_s": t_flip,
+                           "interval_ms": (t_flip - frames[-1]["flip_s"]) * 1000 if frames else "",
+                           "trial": events[i]["trial"] if i is not None else "",
+                           "shown": events[i]["kind"] if i is not None else ""})
+
+            # keys are dispatched during win.flip(), so their time is quantised to this frame
+            for key, t in event.getKeys(keyList=RESPONSE_KEYS + [TRIGGER_KEY, QUIT_KEY], timeStamped=clock):
+                if key == QUIT_KEY:
+                    aborted = True
+                elif key == TRIGGER_KEY:
+                    triggers.append({"n": len(triggers) + 1, "frame": f, "frame_flip_s": t_flip, "time_s": t})
+                    print(f"TR {len(triggers):3d}  frame {f:5d}  t = {t:8.3f} s")
+                else:
+                    responses.append({"key": key, "frame": f, "frame_flip_s": t_flip, "time_s": t})
+                    print(f"key {key}      frame {f:5d}  t = {t:8.3f} s")
+            if aborted:
+                break
+    finally:                         # keep the logs even if something crashes mid-run
+        save_logs(out_prefix, trials, events, responses, triggers, frames, aborted)
+
+
+def save_logs(prefix, trials, events, responses, triggers, frames, aborted):
+    def write(name, rows):
+        if not rows:
+            return
+        with open(f"{prefix}_{name}.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+
+    for ev in events:
+        ev["planned_onset_s"] = round(ev["frame"] * FRAME_S, 5)
+        ev["stim"] = (os.path.basename(ev["stim"]) if isinstance(ev["stim"], str)
+                      else f"{ev['stim'][0]}_{ev['stim'][1]}")
+        ev.setdefault("onset_s", "")
+    write("events", events)
+    write("trials", trials)
+    write("responses", responses)
+    write("triggers", triggers)
+    write("frames", frames)
+
+    intervals = np.array([r["interval_ms"] for r in frames[1:]], dtype=float)
+    n_dropped = int(np.sum(intervals > 1.5 * FRAME_S * 1000))
+    print(f"Frames: {len(frames)}, dropped: {n_dropped}, aborted: {aborted}")
+    print(f"Triggers: {len(triggers)}" + (f", median TR {np.median(np.diff([r['time_s'] for r in triggers])):.3f} s"
+                                         if len(triggers) > 1 else ""))
+    print(f"Responses: {len(responses)}, catch trials: {sum(t['catch'] for t in trials)}")
+
+
+def main():
+    is_preview = "--preview" in sys.argv
+    info = {"subject": "test", "run": "1", "seed": ""}
+    if not is_preview:
+        dlg = gui.DlgFromDict(info, title="Delay task")
+        if not dlg.OK:
+            core.quit()
+    seed = int(info["seed"]) if info["seed"] else zlib.crc32(f"{info['subject']}_{info['run']}".encode()) % 2**31
+    rng = np.random.default_rng(seed)
+
+    face_files = sorted(glob.glob(os.path.join(FACE_DIR, "*.png")) + glob.glob(os.path.join(FACE_DIR, "*.jpg")))
+    for ms in DELAYS_MS:
+        ms_to_frames(ms)                 # fail early if a delay is not a whole number of frames
+    if not is_preview and len(face_files) < n_faces_needed():
+        # check before opening the fullscreen window, otherwise the error is hidden behind it
+        sys.exit(f"Found {len(face_files)} face images in '{FACE_DIR}', need {n_faces_needed()}")
+
+    win = make_window()
+    check_refresh(win)
+    fixation = make_fixation(win)
+    hole = (visual.Circle(win, radius=CENTRAL_HOLE_DEG / 2.0, fillColor=BG_COLOR, lineColor=None)
+            if CENTRAL_HOLE_DEG > 0 else None)
+    variants = make_checkers(win)
+
+    if is_preview:
+        preview(win, variants, face_files, hole, fixation)
+        win.close()
+        core.quit()
+
+    trials, total_frames = make_trials(rng)
+    n_var = len(CHECK_SF_OPTIONS) * len(PHASE_OPTIONS)
+    events = assign_stimuli(trials, face_files, n_var, rng)
+    used_faces = {ev["stim"] for ev in events if ev["kind"] == "face"}
+    face_stims = {f: visual.ImageStim(win, image=f, size=FACE_SIZE_DEG) for f in used_faces}  # preload
+
+    os.makedirs(OUT_DIR, exist_ok=True)
+    prefix = os.path.join(OUT_DIR, f"sub-{info['subject']}_run-{info['run']}_seed-{seed}")
+    print(f"Run length: {total_frames * FRAME_S:.1f} s, {len(trials)} trials, {len(events)} stimuli")
+    run(win, trials, events, total_frames, variants, face_stims, hole, fixation, prefix)
+    win.close()
+    core.quit()
+
+
+if __name__ == "__main__":
+    main()
