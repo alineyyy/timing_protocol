@@ -15,8 +15,8 @@ One run = 96 trials in random order, each lasting D ~ U(3.8, 5.3) s (from the fi
 | Checkerboard / Checkerboard (C/C) | 12 | 100 / 300 / 800 ms, 4 each |
 
 - Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is always on screen.
-- Every trial uses a new face (94 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
-- **Catch trials**: whenever the same stimulus is shown twice (F/F or C/C), the participant presses a button. No response in any other trial. Presses only serve to keep attention.
+- Every trial uses a new face (84 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
+- **Catch trials**: all F/F and C/C trials are catch trials: the same stimulus is shown twice (the same face, or the identical checkerboard) and the participant presses a button. No response in F/C trials. Presses only serve to keep attention.
 - The run starts at the first scanner trigger and lasts about 430–440 s.
 
 ## Installation
@@ -39,7 +39,7 @@ git -C /tmp/fLoc sparse-checkout set stimuli/adult
 mkdir -p stimuli/faces && cp /tmp/fLoc/stimuli/adult/*.jpg stimuli/faces/
 ```
 
-This gives 144 grayscale 1024×1024 images; one run needs 94. Any folder of `.png` / `.jpg` images works (set `FACE_DIR`).
+This gives 144 grayscale 1024×1024 images; one run needs 84. Any folder of `.png` / `.jpg` images works (set `FACE_DIR`).
 
 ## Usage
 
@@ -76,7 +76,7 @@ At the top of `delay_task.py`:
 | `CHECKER_LONG_DEG`, `CHECKER_SHORT_DEG` | Checkerboard rectangle (deg) | 12 × 3 |
 | `CHECK_SF_OPTIONS` | Check sizes, in cycles/deg (check size = 1 / (2 × sf)) | 0.5, 1.0 (= 1°, 0.5° checks) |
 | `PHASE_OPTIONS` | Contrast phases (0.5 = black/white inverted) | 0, 0.5 |
-| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run | 2, 2 |
+| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (= all F/F and C/C trials) | 12, 12 |
 | `LEAD_IN_S`, `TAIL_S` | Blank before the first trial / after the last one (s) | 0, 0 |
 
 Stimulus sizes are in degrees of visual angle; they are converted to pixels from `SCREEN_RES`, `SCREEN_WIDTH_CM` and `VIEW_DIST_CM`.

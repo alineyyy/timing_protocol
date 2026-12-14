@@ -5,8 +5,8 @@ Run structure (one run):
   96 trial slots in random order:
     - 72 F/C trials: delta = t_face - t_checker in {-800,-300,-100,+100,+300,+800} ms, 12 each
     - 12 F/F trials and 12 C/C trials, inter-stimulus delay drawn from {100, 300, 800} ms
-      (a few of them are catch trials: the same stimulus repeated -> participant presses a button;
-       participants never respond in F/C trials)
+      All of them are catch trials: the same stimulus repeated -> participant presses a button.
+      Participants never respond in F/C trials.
   Checkerboards are horizontal rectangles only, in several variants (check size x contrast phase).
   Each slot lasts D ~ U(3.8, 5.3) s (from first stimulus of a trial to first stimulus of the next).
   Each stimulus is shown for ~50 ms.
@@ -52,8 +52,8 @@ QUIT_KEY = "escape"
 DELAYS_MS = [100, 300, 800]       # |delta| for F/C trials; ISI for F/F and C/C trials
 N_REP_FC = 12                     # repeats per signed F/C condition (6 conditions -> 72 trials)
 N_SAME_CAT = 12                   # F/F trials and C/C trials per run (ISI balanced over DELAYS_MS)
-N_CATCH_FF = 2                    # TODO: number of catch trials among the F/F trials (same face twice)
-N_CATCH_CC = 2                    # TODO: number of catch trials among the C/C trials (identical checkerboard twice)
+N_CATCH_FF = N_SAME_CAT           # catch trials among the F/F trials (same face twice): all of them (decided)
+N_CATCH_CC = N_SAME_CAT           # catch trials among the C/C trials (identical checkerboard twice): all of them (decided)
 D_RANGE_S = (3.8, 5.3)            # slot duration, uniform
 STIM_MS = 50                      # stimulus duration (converted to frames below)
 LEAD_IN_S = 0.0                   # blank time after the 1st trigger (0: the 1st trigger already comes after the dummy scans)
