@@ -11,7 +11,7 @@ Purpose: face / checkerboard delay task (Florent Meyniel's design) to test the t
 |---|---|
 | `delay_task.py` | Stimulus script (PsychoPy) |
 | `stimuli/faces/` | Face images: currently fLoc adult faces, 144 grayscale 1024×1024 jpg (from GitHub VPNL/fLoc) |
-| `check_logs.py` | Checks the logs after a run: frames, stimulus timing, per-trial timing table, triggers, catch trials |
+| `check_logs.py` | Checks the logs after a run: stimulus timing, per-trial timing table, triggers, catch trials |
 | `key_test.py` | Prints the key names sent by the response box / scanner trigger on the stimulus PC |
 | `data/` | Logs of each run (created automatically) |
 
@@ -27,13 +27,12 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
   - 12 F/F and 12 C/C trials: the delay between the two stimuli is balanced over {100, 300, 800} ms (4 each).
 - Each trial lasts D ~ U(3.8, 5.3) s, from the first stimulus of the trial to the first stimulus of the next one; the second stimulus appears at +|Δ|.
 - Stimulus duration 50 ms; one run lasts about 430–440 s (depends on the seed).
-- Each trial uses a new face; one run uses 84 faces, none repeated.
+- Each trial uses a new face; one run uses 94 faces, none repeated.
 
 ### Catch trials
-- **Any trial in which the same stimulus is shown twice is a catch trial, and the participant must press a button.** No response in any other trial (F/C trials never require a response).
-- **All 12 F/F and all 12 C/C trials are catch trials** (24 per run):
-  - C/C: the identical checkerboard (same check size and same phase) shown twice.
-  - F/F: the same face shown twice (see open question 1).
+- **Catch = the same stimulus shown twice, not the same category.** Most F/F trials show two different faces and most C/C trials two different checkerboards; only a few are catch trials (the same face, or the identical checkerboard, twice). Currently 2 F/F + 2 C/C catch trials per run (number to confirm).
+- The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
+- **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
 - Button presses only serve to keep attention; they are not used in the Δ analysis.
 
 ### Stimuli
@@ -48,11 +47,10 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
 - For testing: `--hz 60` runs on a 60 Hz laptop without editing the file; `--preview` shows every checkerboard variant and 5 faces.
 
 ### Logs (CSV files in `data/`)
-- `events`: planned and actual onset of every stimulus.
-- `trials`: the plan of all 96 trials (written even if the run is aborted with Esc).
-- `frames`: one row per frame: frame number, flip time, frame interval, what was on screen.
-- `triggers` / `responses`: frame number and time of every trigger / key press; also printed live in the terminal.
-- `trial_timing` (written by `check_logs.py`): measured delay between the two stimuli of each trial, its error relative to Δ, and the measured trial duration D.
+Three files per run; the file names contain the start time, so a rerun never overwrites a log.
+- `events`: one row per stimulus: planned onset, actual onset and offset (screen flips relative to T0), duration, and the trial's response result (`n_presses`, `outcome`). Written even if the run is aborted with Esc. This is the file for the GLM.
+- `responses`: one row per button press, with the trial it belongs to, its stimuli, and hit / false_alarm.
+- `triggers`: time of every scanner trigger (one per volume), relative to T0.
 - Random seed: can be entered in the dialog; if left empty it is derived deterministically from subject + run number, so runs are reproducible.
 
 ### Checkerboard variants and C/C trials
@@ -66,13 +64,14 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
   | 3 | 0.5° | inverted |
 
 - Each checkerboard presentation uses a randomly drawn variant.
-- C/C trials (all catch): one variant, drawn at random, shown twice.
+- C/C catch trials: one variant shown twice. Other C/C trials: two different variants.
 - If only one check size is kept (open question 2), only the variants "normal" and "inverted" remain.
 
 ### Tests done
 - Run in PsychoPy 2026.2.5 on a 60 Hz screen (windowed, simulated triggers and presses): no dropped frames; measured delay between the two stimuli within 0.5 ms of the design; trial duration D within 0.3 ms of the plan; 3 frames per stimulus (60 Hz).
 - First 18 s of a real fullscreen run, aborted with Esc during the 5th trial: 1090 frames, no dropped frames.
-- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, horizontal checkerboards only, no repeated faces across trials, minimum 12 frames between stimuli, all F/F and C/C trials are catch trials with identical stimuli.
+- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, horizontal checkerboards only, 94 distinct faces, minimum 12 frames between stimuli, identical stimuli if and only if catch (2 F/F + 2 C/C).
+- Simulated run with planned presses: hits, misses, false alarms and presses between the two stimuli of a trial all scored correctly.
 - Short simulated run with the horizontal-only version (60 Hz, windowed): no dropped frames, delay error < 1 ms.
 - **Not done yet**: a complete 7-minute run; a run on the 120 Hz stimulus PC.
 
@@ -87,7 +86,8 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
 | Timing of the first trigger | After the dummy scans |
 | Checkerboard orientation | Horizontal only |
 | Checkerboard phase | Two phases (normal / inverted) kept |
-| Catch trials | All F/F and C/C trials (same stimulus shown twice); participant presses a button. None in F/C trials |
+| Catch trials | Same stimulus (not same category) shown twice; only a few F/F and C/C trials. None in F/C trials (Florent) |
+| Responses | Any button counts, one hand is enough; no response window: a press between the catch trial's 2nd stimulus and the next stimulus (Florent) |
 | A new face on every trial | Yes, faces must differ across trials |
 | Fixation cross colour | White |
 | Trigger timestamp precision | Frame-level (≈ 8 ms at 120 Hz) is enough |
@@ -98,7 +98,7 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
 
 | # | Question | Current setting | Who / where |
 |---|---|---|---|
-| 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | fLoc adult faces (position and viewpoint vary; faces are not always centred or frontal). F/F (all catch) = the same face image shown twice | Florent / Rose |
+| 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | fLoc adult faces (position and viewpoint vary; faces are not always centred or frontal). F/F catch = the same face image shown twice | Florent / Rose |
 | 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face image 4° (whole image); checkerboard 12° × 3°; checks 1° and 0.5° | Florent / Rose |
 | 3 | **How to verify the actual time on the screen** (not only the logs). The logs give the time at which the frame was sent to the screen, not when the pixels actually changed | Not done yet. Options: a photodiode taped on a screen corner with a small patch flashing with each stimulus, recorded together with the triggers; or a high-speed camera filming the screen | Stimulus room (ISEULT), with Chaithya / Zaineb |
 | 4 | **Blank before and after the run** | 0 s before the first trial (the first trigger already comes after the dummy scans); 0 s after the last trial (10–15 s usually recommended to let the BOLD return) | Florent / Rose, and the scan duration with Chaithya / Zaineb |
@@ -111,11 +111,11 @@ All design choices should match Rose's version.
 
 | Check | How |
 |---|---|
-| Key names sent by the response box | Run `python key_test.py` and press each button; set `RESPONSE_KEYS` accordingly |
+| Response box sends key presses | Run `python key_test.py` and press each button. Any key is accepted (`RESPONSE_KEYS = None`), so this only checks that the buttons arrive as key presses and do not send `t` |
 | A trigger at every TR | With `key_test.py`, let the scanner run a few TRs and check that `t` arrives once per TR |
 | Screen resolution, physical screen width, eye-to-screen distance via the mirror | Ask the scanner staff / measure; set `SCREEN_RES`, `SCREEN_WIDTH_CM`, `VIEW_DIST_CM` |
 | Stimuli fully visible through the mirror | Run `python delay_task.py --preview` and look from the participant's position |
-| Timing at 120 Hz | Without a participant, run a full run (without `--hz`), then `python check_logs.py`: frame interval ≈ 8.33 ms, 0 dropped frames, 6 frames per stimulus |
+| Timing at 120 Hz | Without a participant, run a full run (without `--hz`), then `python check_logs.py`: 0 dropped frames, stimulus duration ≈ 50 ms, delay error < 1 ms |
 | Scan long enough | Acquisition time ≥ run length (≈ 430–440 s; the exact value can be computed in advance from subject and run number) + blank at the end |
 | PsychoPy on the stimulus PC | Installed and working |
 

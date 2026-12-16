@@ -15,8 +15,11 @@ One run = 96 trials in random order, each lasting D ~ U(3.8, 5.3) s (from the fi
 | Checkerboard / Checkerboard (C/C) | 12 | 100 / 300 / 800 ms, 4 each |
 
 - Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is always on screen.
-- Every trial uses a new face (84 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
-- **Catch trials**: all F/F and C/C trials are catch trials: the same stimulus is shown twice (the same face, or the identical checkerboard) and the participant presses a button. No response in F/C trials. Presses only serve to keep attention.
+- Every trial uses a new face (94 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
+- **Catch = the same stimulus shown twice, not the same category.** Most F/F trials show two different faces and most C/C trials two different checkerboards; only a few are catch trials (the same face, or the identical checkerboard, twice). Currently 2 F/F + 2 C/C catch trials per run (number to confirm).
+- The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
+- **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
+- Presses only serve to keep attention; they are not used in the Δ analysis.
 - The run starts at the first scanner trigger and lasts about 430–440 s.
 
 ## Installation
@@ -39,7 +42,7 @@ git -C /tmp/fLoc sparse-checkout set stimuli/adult
 mkdir -p stimuli/faces && cp /tmp/fLoc/stimuli/adult/*.jpg stimuli/faces/
 ```
 
-This gives 144 grayscale 1024×1024 images; one run needs 84. Any folder of `.png` / `.jpg` images works (set `FACE_DIR`).
+This gives 144 grayscale 1024×1024 images; one run needs 94. Any folder of `.png` / `.jpg` images works (set `FACE_DIR`).
 
 ## Usage
 
@@ -48,6 +51,7 @@ python delay_task.py --preview         # show every checkerboard variant and 5 f
 python delay_task.py                   # real run at 120 Hz: waits for the scanner trigger
 python delay_task.py --hz 60           # same, on a 60 Hz screen (for testing on a laptop)
 python check_logs.py                   # check the logs of the latest run
+python check_logs.py data/sub-01_run-1 # latest run of subject 01, run 1
 python key_test.py                     # print the key names sent by the response box / trigger
 ```
 
@@ -58,7 +62,7 @@ python key_test.py                     # print the key names sent by the respons
 3. Later triggers and button presses are logged and printed in the terminal.
 4. `Esc` aborts the run; the logs are still saved.
 
-To test without a scanner, press `t` on the keyboard to start (and every few seconds to simulate TRs), and press `1` when the same stimulus appears twice.
+To test without a scanner, press `t` on the keyboard to start (and every few seconds to simulate TRs), and press any key (other than `t` / `Esc`) when the same stimulus appears twice.
 
 ## Parameters to set before scanning
 
@@ -71,32 +75,31 @@ At the top of `delay_task.py`:
 | `SCREEN_WIDTH_CM` | Physical width of the displayed image (cm) | 60 — to check |
 | `VIEW_DIST_CM` | Eye-to-screen distance, via the mirror (cm) | 100 — to check |
 | `TRIGGER_KEY` | Key sent by the scanner trigger | `t` |
-| `RESPONSE_KEYS` | Keys sent by the response box (check with `key_test.py`) | `1`–`4` — to check |
+| `RESPONSE_KEYS` | Keys counted as responses. `None` = any key other than the trigger and `Esc` (any button of the response box) | `None` |
 | `FACE_SIZE_DEG` | Size of the whole face image (deg) | 4 |
 | `CHECKER_LONG_DEG`, `CHECKER_SHORT_DEG` | Checkerboard rectangle (deg) | 12 × 3 |
 | `CHECK_SF_OPTIONS` | Check sizes, in cycles/deg (check size = 1 / (2 × sf)) | 0.5, 1.0 (= 1°, 0.5° checks) |
 | `PHASE_OPTIONS` | Contrast phases (0.5 = black/white inverted) | 0, 0.5 |
-| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (= all F/F and C/C trials) | 12, 12 |
+| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (the other F/F and C/C trials show two different stimuli) | 2, 2 — to confirm |
 | `LEAD_IN_S`, `TAIL_S` | Blank before the first trial / after the last one (s) | 0, 0 |
 
 Stimulus sizes are in degrees of visual angle; they are converted to pixels from `SCREEN_RES`, `SCREEN_WIDTH_CM` and `VIEW_DIST_CM`.
 
 ## Output
 
-Each run writes CSV files to `data/`, named `sub-<subject>_run-<run>_seed-<seed>_<name>.csv`:
+Each run writes CSV files to `data/`, named `sub-<subject>_run-<run>_seed-<seed>_<date>_<time>_<name>.csv` (e.g. `sub-01_run-1_seed-123456_2026-12-21_14h32m05_events.csv`). The start time is part of the name, so running the same subject / run again never overwrites an earlier log:
 
 | File | Content |
 |---|---|
-| `events` | Every stimulus: trial, type, catch, Δ, order, stimulus, planned frame, planned and actual onset (s) |
-| `trials` | The plan of all 96 trials (written even if the run is aborted) |
-| `frames` | One row per frame: frame number, flip time, interval, what was on screen |
-| `triggers` | Every trigger: number, frame, time |
-| `responses` | Every button press: key, frame, time |
-| `trial_timing` | Written by `check_logs.py`: measured delay between the two stimuli of each trial and its error, measured trial duration D |
+| `events` | **One row per stimulus** (192 per run; written even if the run is aborted): `trial`, `type` (FC / FF / CC), `catch`, `delta_ms`, `order` (1st / 2nd stimulus of the trial), `kind` (face / checker), `stim` (face file or checkerboard variant), `planned_onset_s`, `onset_s` (actual, from the screen flip), `offset_s`, `duration_s`, and the trial's response result: `n_presses`, `outcome` (hit / miss for catch trials, false_alarm / correct_rejection for the others, not_shown if the run was aborted before). This is the file for the GLM. |
+| `responses` | **One row per button press**: `key`, `time_s`, the trial it belongs to (`trial`, `type`, `catch`, `stim1`, `stim2`), `since_2nd_stim_s`, and `outcome`: hit, false_alarm, between_stimuli (pressed between the two stimuli of a trial, not scored) or before_first_trial |
+| `triggers` | Every scanner trigger: `n`, `time_s` |
 
-All times are in seconds from the first trigger. Onsets are the times at which the frame was flipped (sent to the screen), not measured with a photodiode. Trigger and press times are precise to one frame.
+All times are in seconds from the first trigger (T0). Onsets and offsets are the times of the screen flips (`win.flip()`), not measured with a photodiode. Trigger and press times are precise to one frame.
 
-`check_logs.py` reports dropped frames, onset errors, the per-trial timing table, the TR measured from the triggers, and hits / misses / false alarms for the catch trials.
+A press belongs to a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus (no fixed response window).
+
+`check_logs.py` prints: onset errors (actual − planned), stimulus durations, a per-trial table (measured delay between the two stimuli, trial duration D), the TR measured from the triggers, hits / misses / false alarms, and the list of presses. It writes no file.
 
 ## Files
 

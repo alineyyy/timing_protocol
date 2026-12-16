@@ -5,8 +5,11 @@ Run structure (one run):
   96 trial slots in random order:
     - 72 F/C trials: delta = t_face - t_checker in {-800,-300,-100,+100,+300,+800} ms, 12 each
     - 12 F/F trials and 12 C/C trials, inter-stimulus delay drawn from {100, 300, 800} ms
-      All of them are catch trials: the same stimulus repeated -> participant presses a button.
-      Participants never respond in F/C trials.
+      Most of them show two different stimuli of the same category (two different faces / two
+      different checkerboards). A few are catch trials: the SAME stimulus repeated -> participant
+      presses a button (any button). Participants never respond in F/C trials.
+  Responses are scored per trial: presses between the trial's 2nd stimulus and the next trial's
+  1st stimulus (no fixed response window).
   Checkerboards are horizontal rectangles only, in several variants (check size x contrast phase).
   Each slot lasts D ~ U(3.8, 5.3) s (from first stimulus of a trial to first stimulus of the next).
   Each stimulus is shown for ~50 ms.
@@ -24,6 +27,7 @@ import csv
 import glob
 import os
 import sys
+import time
 import zlib
 
 import numpy as np
@@ -45,15 +49,16 @@ BG_COLOR = [0, 0, 0]              # mid-gray in PsychoPy rgb space (-1..1)
 
 # --- Keys ---
 TRIGGER_KEY = "t"                 # key sent by the scanner TTL (confirmed); 1st trigger comes after the dummy scans
-RESPONSE_KEYS = ["1", "2", "3", "4"]  # TODO: keys sent by the response box buttons (check with key_test.py)
+RESPONSE_KEYS = None              # None: ANY key other than the trigger / quit key counts as a response
+                                  # (any button of the response box). Or a list, e.g. ["1", "2"], to restrict
 QUIT_KEY = "escape"
 
 # --- Design ---
 DELAYS_MS = [100, 300, 800]       # |delta| for F/C trials; ISI for F/F and C/C trials
 N_REP_FC = 12                     # repeats per signed F/C condition (6 conditions -> 72 trials)
 N_SAME_CAT = 12                   # F/F trials and C/C trials per run (ISI balanced over DELAYS_MS)
-N_CATCH_FF = N_SAME_CAT           # catch trials among the F/F trials (same face twice): all of them (decided)
-N_CATCH_CC = N_SAME_CAT           # catch trials among the C/C trials (identical checkerboard twice): all of them (decided)
+N_CATCH_FF = 2                    # TODO: catch trials among the F/F trials (same face twice); the others: 2 different faces
+N_CATCH_CC = 2                    # TODO: catch trials among the C/C trials (identical checkerboard twice); others: 2 different
 D_RANGE_S = (3.8, 5.3)            # slot duration, uniform
 STIM_MS = 50                      # stimulus duration (converted to frames below)
 LEAD_IN_S = 0.0                   # blank time after the 1st trigger (0: the 1st trigger already comes after the dummy scans)
@@ -249,11 +254,13 @@ def preview(win, variants, face_files, hole, fixation):
         core.wait(1.0)
 
 
-def run(win, trials, events, total_frames, variants, face_stims, hole, fixation, out_prefix):
-    by_frame = {}
+def run(win, events, total_frames, variants, face_stims, hole, fixation, out_prefix):
+    by_frame = {}                    # frame -> index of the stimulus on screen
+    end_frame = {}                   # first frame after a stimulus -> its index (stimulus offset)
     for i, ev in enumerate(events):
         for f in range(ev["frame"], ev["frame"] + STIM_FRAMES):
             by_frame[f] = i
+        end_frame[ev["frame"] + STIM_FRAMES] = i
 
     fixation.draw()
     win.flip()
@@ -264,10 +271,10 @@ def run(win, trials, events, total_frames, variants, face_stims, hole, fixation,
     # win.flip() returns logging.defaultClock time, a different timebase from clock: store the offset
     flip_t0 = logging.defaultClock.getTime() - clock.getTime()
 
-    frames = []                      # one row per screen refresh
+    flips = []                       # flip time of every frame (only used to count dropped frames)
     responses = []
-    triggers = [{"n": 1, "frame": "", "frame_flip_s": "", "time_s": 0.0}]   # 1st trigger defines t = 0
-    print("TR   1  frame     -  t =    0.000 s")
+    triggers = [{"n": 1, "time_s": 0.0}]   # the 1st trigger defines t = 0
+    print("TR   1  t =    0.000 s")
     aborted = False
     try:
         for f in range(total_frames):
@@ -280,35 +287,81 @@ def run(win, trials, events, total_frames, variants, face_stims, hole, fixation,
                     draw_checker(variants, ev["stim"], hole)
             fixation.draw()          # drawn last so it stays visible on top of the stimuli
             t_flip = win.flip() - flip_t0
+            flips.append(t_flip)
             if i is not None and f == events[i]["frame"]:
-                events[i]["onset_s"] = t_flip
-            frames.append({"frame": f, "flip_s": t_flip,
-                           "interval_ms": (t_flip - frames[-1]["flip_s"]) * 1000 if frames else "",
-                           "trial": events[i]["trial"] if i is not None else "",
-                           "shown": events[i]["kind"] if i is not None else ""})
+                events[i]["onset_s"] = t_flip           # stimulus appears on this flip
+            if f in end_frame:
+                events[end_frame[f]]["offset_s"] = t_flip   # and disappears on this one
 
             # keys are dispatched during win.flip(), so their time is quantised to this frame
-            for key, t in event.getKeys(keyList=RESPONSE_KEYS + [TRIGGER_KEY, QUIT_KEY], timeStamped=clock):
+            key_list = None if RESPONSE_KEYS is None else RESPONSE_KEYS + [TRIGGER_KEY, QUIT_KEY]
+            for key, t in event.getKeys(keyList=key_list, timeStamped=clock):
                 if key == QUIT_KEY:
                     aborted = True
                 elif key == TRIGGER_KEY:
-                    triggers.append({"n": len(triggers) + 1, "frame": f, "frame_flip_s": t_flip, "time_s": t})
-                    print(f"TR {len(triggers):3d}  frame {f:5d}  t = {t:8.3f} s")
+                    triggers.append({"n": len(triggers) + 1, "time_s": t})
+                    print(f"TR {len(triggers):3d}  t = {t:8.3f} s")
                 else:
-                    responses.append({"key": key, "frame": f, "frame_flip_s": t_flip, "time_s": t})
-                    print(f"key {key}      frame {f:5d}  t = {t:8.3f} s")
+                    responses.append({"key": key, "time_s": t})
+                    print(f"key {key}    t = {t:8.3f} s")
             if aborted:
                 break
     finally:                         # keep the logs even if something crashes mid-run
-        save_logs(out_prefix, trials, events, responses, triggers, frames, aborted)
+        save_logs(out_prefix, events, responses, triggers, flips, aborted)
 
 
-def save_logs(prefix, trials, events, responses, triggers, frames, aborted):
-    def write(name, rows):
-        if not rows:
-            return
+def score_responses(events, responses):
+    """Score the presses. No fixed response window:
+
+    a press belongs to trial k if it comes after trial k's 2nd stimulus and before the next
+    trial's 1st stimulus (end of the run for the last trial).
+    - every response gets: the trial it belongs to, its stimuli, the time since the trial's
+      2nd stimulus, and 'hit' (catch trial) or 'false_alarm' (any other trial). A press between
+      the two stimuli of a trial is 'between_stimuli' (not scored); before the 1st trial,
+      'before_first_trial'.
+    - every trial (both of its rows in events) gets n_presses and an outcome: catch -> 'hit' / 'miss';
+      other trials -> 'false_alarm' / 'correct_rejection'; 'not_shown' if the run was aborted before
+      the trial's 2nd stimulus.
+    """
+    tr = {}
+    for ev in events:
+        d = tr.setdefault(ev["trial"], {"type": ev["type"], "catch": ev["catch"]})
+        d[f"stim{ev['order']}"] = ev["stim"]
+        d[f"on{ev['order']}"] = ev["onset_s"]          # "" if never shown
+    ids = sorted(tr)                 # trial numbers = presentation order
+    for n in ids:
+        tr[n]["n"] = 0
+
+    for r in responses:
+        r.update(trial="", type="", catch="", stim1="", stim2="", since_2nd_stim_s="",
+                 outcome="before_first_trial")
+        started = [n for n in ids if tr[n]["on1"] != "" and tr[n]["on1"] <= r["time_s"]]
+        if not started:
+            continue
+        n = started[-1]              # the last trial that started before the press
+        d = tr[n]
+        r.update(trial=n, type=d["type"], catch=d["catch"], stim1=d["stim1"], stim2=d["stim2"])
+        if d["on2"] == "" or r["time_s"] < d["on2"]:
+            r["outcome"] = "between_stimuli"
+        else:                        # after the 2nd stimulus, before the next trial
+            r["since_2nd_stim_s"] = round(r["time_s"] - d["on2"], 4)
+            r["outcome"] = "hit" if d["catch"] else "false_alarm"
+            d["n"] += 1
+
+    for ev in events:
+        d = tr[ev["trial"]]
+        if d["on2"] == "":
+            ev["n_presses"], ev["outcome"] = "", "not_shown"
+        elif d["catch"]:
+            ev["n_presses"], ev["outcome"] = d["n"], ("hit" if d["n"] else "miss")
+        else:
+            ev["n_presses"], ev["outcome"] = d["n"], ("false_alarm" if d["n"] else "correct_rejection")
+
+
+def save_logs(prefix, events, responses, triggers, flips, aborted):
+    def write(name, rows, fields):
         with open(f"{prefix}_{name}.csv", "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
             w.writeheader()
             w.writerows(rows)
 
@@ -317,18 +370,25 @@ def save_logs(prefix, trials, events, responses, triggers, frames, aborted):
         ev["stim"] = (os.path.basename(ev["stim"]) if isinstance(ev["stim"], str)
                       else f"{ev['stim'][0]}_{ev['stim'][1]}")
         ev.setdefault("onset_s", "")
-    write("events", events)
-    write("trials", trials)
-    write("responses", responses)
-    write("triggers", triggers)
-    write("frames", frames)
+        ev.setdefault("offset_s", "")
+        ev["duration_s"] = (ev["offset_s"] - ev["onset_s"]) if "" not in (ev["onset_s"], ev["offset_s"]) else ""
+    score_responses(events, responses)
 
-    intervals = np.array([r["interval_ms"] for r in frames[1:]], dtype=float)
-    n_dropped = int(np.sum(intervals > 1.5 * FRAME_S * 1000))
-    print(f"Frames: {len(frames)}, dropped: {n_dropped}, aborted: {aborted}")
+    write("events", events, ["trial", "type", "catch", "delta_ms", "order", "kind", "stim", "planned_onset_s",
+                             "onset_s", "offset_s", "duration_s", "n_presses", "outcome"])
+    write("responses", responses, ["key", "time_s", "trial", "type", "catch", "stim1", "stim2",
+                                   "since_2nd_stim_s", "outcome"])
+    write("triggers", triggers, ["n", "time_s"])
+
+    intervals = np.diff(flips)
+    n_dropped = int(np.sum(intervals > 1.5 * FRAME_S))
+    print(f"Frames: {len(flips)}, dropped: {n_dropped}, aborted: {aborted}")
     print(f"Triggers: {len(triggers)}" + (f", median TR {np.median(np.diff([r['time_s'] for r in triggers])):.3f} s"
                                          if len(triggers) > 1 else ""))
-    print(f"Responses: {len(responses)}, catch trials: {sum(t['catch'] for t in trials)}")
+    trial_out = {ev["trial"]: ev["outcome"] for ev in events}
+    out = list(trial_out.values())
+    print(f"Catch trials: {out.count('hit')} hit(s), {out.count('miss')} miss(es); "
+          f"false alarms: {out.count('false_alarm')} trial(s); presses: {len(responses)}")
 
 
 def main():
@@ -367,9 +427,10 @@ def main():
     face_stims = {f: visual.ImageStim(win, image=f, size=FACE_SIZE_DEG) for f in used_faces}  # preload
 
     os.makedirs(OUT_DIR, exist_ok=True)
-    prefix = os.path.join(OUT_DIR, f"sub-{info['subject']}_run-{info['run']}_seed-{seed}")
+    stamp = time.strftime("%Y-%m-%d_%Hh%Mm%S")   # start time in the file name: a rerun never overwrites a log
+    prefix = os.path.join(OUT_DIR, f"sub-{info['subject']}_run-{info['run']}_seed-{seed}_{stamp}")
     print(f"Run length: {total_frames * FRAME_S:.1f} s, {len(trials)} trials, {len(events)} stimuli")
-    run(win, trials, events, total_frames, variants, face_stims, hole, fixation, prefix)
+    run(win, events, total_frames, variants, face_stims, hole, fixation, prefix)
     win.close()
     core.quit()
 
