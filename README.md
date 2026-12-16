@@ -107,6 +107,8 @@ A press belongs to a trial if it comes after the trial's 2nd stimulus and before
 | `delay_task.py` | Stimulus script |
 | `check_logs.py` | Log checks after a run |
 | `key_test.py` | Shows the key names received by PsychoPy |
+| `prepare_faces.py` | Builds the face images from `RADIATE_BMP.zip` (see above) |
 | `SUMMARY_en.md` | Status, decisions and open questions |
-| `stimuli/faces/` | Face images (to download, see above) |
+| `stimuli/faces_radiate/` | Face images made by `prepare_faces.py` (not tracked) |
+| `stimuli/faces_radiate_check/` | Check images made by `prepare_faces.py` (not tracked) |
 | `data/` | Logs (created automatically, not tracked) |
