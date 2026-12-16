@@ -1,3 +1,4 @@
 data/
 __pycache__/
-stimuli/faces/
+stimuli/
+RADIATE_BMP.zip

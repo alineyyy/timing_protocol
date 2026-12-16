@@ -5,8 +5,8 @@ Run structure (one run):
   96 trial slots in random order:
     - 72 F/C trials: delta = t_face - t_checker in {-800,-300,-100,+100,+300,+800} ms, 12 each
     - 12 F/F trials and 12 C/C trials, inter-stimulus delay drawn from {100, 300, 800} ms
-      Most of them show two different stimuli of the same category (two different faces / two
-      different checkerboards). A few are catch trials: the SAME stimulus repeated -> participant
+      6 of each show two different stimuli of the same category (two different faces / two
+      different checkerboards); the other 6 are catch trials: the SAME stimulus repeated -> participant
       presses a button (any button). Participants never respond in F/C trials.
   Responses are scored per trial: presses between the trial's 2nd stimulus and the next trial's
   1st stimulus (no fixed response window).
@@ -57,8 +57,8 @@ QUIT_KEY = "escape"
 DELAYS_MS = [100, 300, 800]       # |delta| for F/C trials; ISI for F/F and C/C trials
 N_REP_FC = 12                     # repeats per signed F/C condition (6 conditions -> 72 trials)
 N_SAME_CAT = 12                   # F/F trials and C/C trials per run (ISI balanced over DELAYS_MS)
-N_CATCH_FF = 2                    # TODO: catch trials among the F/F trials (same face twice); the others: 2 different faces
-N_CATCH_CC = 2                    # TODO: catch trials among the C/C trials (identical checkerboard twice); others: 2 different
+N_CATCH_FF = 6                    # TODO: catch trials among the F/F trials (same face twice); the others: 2 different faces
+N_CATCH_CC = 6                    # TODO: catch trials among the C/C trials (identical checkerboard twice); others: 2 different
 D_RANGE_S = (3.8, 5.3)            # slot duration, uniform
 STIM_MS = 50                      # stimulus duration (converted to frames below)
 LEAD_IN_S = 0.0                   # blank time after the 1st trigger (0: the 1st trigger already comes after the dummy scans)
@@ -66,14 +66,15 @@ TAIL_S = 0.0                      # blank time after the last slot (e.g. 10-15 s
 
 # --- Faces ---
 HERE = os.path.dirname(os.path.abspath(__file__))
-FACE_DIR = os.path.join(HERE, "stimuli", "faces")  # fLoc 'adult' faces (144 x 1024x1024 grayscale jpg)
-FACE_SIZE_DEG = 4.0               # TODO: size of the whole image (deg); the face itself is ~half of it
+FACE_DIR = os.path.join(HERE, "stimuli", "faces_radiate")  # RADIATE NC faces from prepare_faces.py (109 x 276x276 png)
+FACE_SIZE_DEG = 8.0               # TODO: size of the whole image (deg); the oval face fills ~96% of its height
 
 # --- Checkerboards (horizontal rectangles) ---
 CHECKER_LONG_DEG = 12.0           # TODO: long side of the rectangle (deg)
 CHECKER_SHORT_DEG = 3.0           # TODO: short side of the rectangle (deg)
 CHECK_SF_OPTIONS = [0.5, 1.0]     # spatial frequency variants (cycles/deg; 1 cycle = 2 checks)
 PHASE_OPTIONS = [0.0, 0.5]        # phase variants (cycles); 0.5 = contrast-inverted checkerboard
+CHECKER_CONTRAST = 0.43           # RMS contrast of the checkerboard (1 = black/white); = CONTRAST in prepare_faces.py
 CENTRAL_HOLE_DEG = 0.0            # >0: blank central disc (diameter, deg) to avoid overlap with the face
 ORIENTATIONS = ["horizontal"]      # horizontal only (decided); add "vertical" to bring it back
 
@@ -211,7 +212,8 @@ def make_checkers(win):
                 # sqrXsqr = sign(sin x) * sign(sin y): shift x only. Shifting x AND y by half a
                 # cycle flips both signs and gives back the identical checkerboard.
                 stim = visual.GratingStim(win, tex="sqrXsqr", mask=None, size=size, sf=sf,
-                                          phase=(ph + off[0], off[1]), interpolate=False)
+                                          phase=(ph + off[0], off[1]), contrast=CHECKER_CONTRAST,
+                                          interpolate=False)
                 variants[ori].append([stim])
     return variants
 

@@ -10,7 +10,8 @@ Purpose: face / checkerboard delay task (Florent Meyniel's design) to test the t
 | File | Role |
 |---|---|
 | `delay_task.py` | Stimulus script (PsychoPy) |
-| `stimuli/faces/` | Face images: currently fLoc adult faces, 144 grayscale 1024×1024 jpg (from GitHub VPNL/fLoc) |
+| `prepare_faces.py` | Builds the face images from `RADIATE_BMP.zip` (align, oval mask, match luminance and contrast) |
+| `stimuli/faces_radiate/` | Face images: RADIATE neutral closed-mouth faces, 109 grayscale 276×276 png |
 | `check_logs.py` | Checks the logs after a run: stimulus timing, per-trial timing table, triggers, catch trials |
 | `key_test.py` | Prints the key names sent by the response box / scanner trigger on the stimulus PC |
 | `data/` | Logs of each run (created automatically) |
@@ -27,17 +28,18 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
   - 12 F/F and 12 C/C trials: the delay between the two stimuli is balanced over {100, 300, 800} ms (4 each).
 - Each trial lasts D ~ U(3.8, 5.3) s, from the first stimulus of the trial to the first stimulus of the next one; the second stimulus appears at +|Δ|.
 - Stimulus duration 50 ms; one run lasts about 430–440 s (depends on the seed).
-- Each trial uses a new face; one run uses 94 faces, none repeated.
+- Each trial uses a new face; one run uses 90 faces, none repeated.
 
 ### Catch trials
-- **Catch = the same stimulus shown twice, not the same category.** Most F/F trials show two different faces and most C/C trials two different checkerboards; only a few are catch trials (the same face, or the identical checkerboard, twice). Currently 2 F/F + 2 C/C catch trials per run (number to confirm).
+- **Catch = the same stimulus shown twice, not the same category.** Of the 12 F/F trials, 6 show two different faces and 6 are catch trials (the same face twice); likewise for C/C (6 catch trials show the identical checkerboard twice). Currently 6 F/F + 6 C/C catch trials per run (number to confirm).
 - The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
 - **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
 - Button presses only serve to keep attention; they are not used in the Δ analysis.
 
 ### Stimuli
 - **Checkerboards: horizontal only** (12° × 3° rectangle). Phase variation is kept: two contrast phases (normal / black-white inverted). Check size: currently two sizes (1° and 0.5°), see open question 2.
-- Faces: preloaded, `FACE_SIZE_DEG = 4°` (size of the whole image; the face itself is about half of it).
+- Faces: RADIATE (Conley et al., 2018), neutral closed mouth, aligned, oval mask, preloaded; `FACE_SIZE_DEG = 8°` (the oval face fills almost the whole image).
+- Luminance and contrast: faces and checkerboard have the same mean (the background gray) and the same RMS contrast, 0.43 (`CONTRAST` in `prepare_faces.py` = `CHECKER_CONTRAST` in `delay_task.py`).
 - White fixation cross always drawn on top.
 
 ### Timing
@@ -70,7 +72,7 @@ Three files per run; the file names contain the start time, so a rerun never ove
 ### Tests done
 - Run in PsychoPy 2026.2.5 on a 60 Hz screen (windowed, simulated triggers and presses): no dropped frames; measured delay between the two stimuli within 0.5 ms of the design; trial duration D within 0.3 ms of the plan; 3 frames per stimulus (60 Hz).
 - First 18 s of a real fullscreen run, aborted with Esc during the 5th trial: 1090 frames, no dropped frames.
-- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, horizontal checkerboards only, 94 distinct faces, minimum 12 frames between stimuli, identical stimuli if and only if catch (2 F/F + 2 C/C).
+- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, horizontal checkerboards only, 90 distinct faces, minimum 12 frames between stimuli, identical stimuli if and only if catch (6 F/F + 6 C/C).
 - Simulated run with planned presses: hits, misses, false alarms and presses between the two stimuli of a trial all scored correctly.
 - Short simulated run with the horizontal-only version (60 Hz, windowed): no dropped frames, delay error < 1 ms.
 - **Not done yet**: a complete 7-minute run; a run on the 120 Hz stimulus PC.
@@ -98,8 +100,8 @@ Three files per run; the file names contain the start time, so a rerun never ove
 
 | # | Question | Current setting | Who / where |
 |---|---|---|---|
-| 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | fLoc adult faces (position and viewpoint vary; faces are not always centred or frontal). F/F catch = the same face image shown twice | Florent / Rose |
-| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face image 4° (whole image); checkerboard 12° × 3°; checks 1° and 0.5° | Florent / Rose |
+| 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | RADIATE neutral closed-mouth faces (proposed after Florent rejected fLoc), aligned and masked by `prepare_faces.py`. F/F catch = the same face image shown twice | Florent / Rose |
+| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face 8°; checkerboard 12° × 3°; checks 1° and 0.5° | Florent / Rose |
 | 3 | **How to verify the actual time on the screen** (not only the logs). The logs give the time at which the frame was sent to the screen, not when the pixels actually changed | Not done yet. Options: a photodiode taped on a screen corner with a small patch flashing with each stimulus, recorded together with the triggers; or a high-speed camera filming the screen | Stimulus room (ISEULT), with Chaithya / Zaineb |
 | 4 | **Blank before and after the run** | 0 s before the first trial (the first trigger already comes after the dummy scans); 0 s after the last trial (10–15 s usually recommended to let the BOLD return) | Florent / Rose, and the scan duration with Chaithya / Zaineb |
 

@@ -15,8 +15,8 @@ One run = 96 trials in random order, each lasting D ~ U(3.8, 5.3) s (from the fi
 | Checkerboard / Checkerboard (C/C) | 12 | 100 / 300 / 800 ms, 4 each |
 
 - Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is always on screen.
-- Every trial uses a new face (94 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
-- **Catch = the same stimulus shown twice, not the same category.** Most F/F trials show two different faces and most C/C trials two different checkerboards; only a few are catch trials (the same face, or the identical checkerboard, twice). Currently 2 F/F + 2 C/C catch trials per run (number to confirm).
+- Every trial uses a new face (90 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
+- **Catch = the same stimulus shown twice, not the same category.** Of the 12 F/F trials, 6 show two different faces and 6 are catch trials (the same face twice); likewise for C/C (6 catch trials show the identical checkerboard twice). Currently 6 F/F + 6 C/C catch trials per run (number to confirm).
 - The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
 - **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
 - Presses only serve to keep attention; they are not used in the Δ analysis.
@@ -34,15 +34,13 @@ Tested with PsychoPy 2026.2.5 and Python 3.10 on Linux.
 
 ### Face images (not included in this repository)
 
-The face images are the adult faces of the fLoc stimulus set (Stigliani, Weiner & Grill-Spector, 2015, *J Neurosci*), from https://github.com/VPNL/fLoc. They are not redistributed here. To download them into `stimuli/faces/`, run from this folder:
+The faces are the neutral, closed-mouth (`*_NC`) black-and-white photos of the RADIATE face set (Conley et al., 2018, *Psychiatry Research*), downloaded as "RADIATE BMPS" from https://abcdstudy.org/scientists/abcd-fmri-tasks-and-tools/. They are not redistributed here. Put `RADIATE_BMP.zip` in this folder and run:
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/VPNL/fLoc.git /tmp/fLoc
-git -C /tmp/fLoc sparse-checkout set stimuli/adult
-mkdir -p stimuli/faces && cp /tmp/fLoc/stimuli/adult/*.jpg stimuli/faces/
+python prepare_faces.py
 ```
 
-This gives 144 grayscale 1024×1024 images; one run needs 94. Any folder of `.png` / `.jpg` images works (set `FACE_DIR`).
+For each of the 109 models, it aligns the face to the average face (shift + scale), applies one oval mask that removes the white wall and scarf, sets the mean luminance to the background gray and the RMS contrast to `CONTRAST` (0.43, the same as the checkerboard), and saves a 276×276 PNG to `stimuli/faces_radiate/`. Check images (average face with the oval, all faces in a grid) go to `stimuli/faces_radiate_check/`. One run needs 90 faces.
 
 ## Usage
 
@@ -76,11 +74,12 @@ At the top of `delay_task.py`:
 | `VIEW_DIST_CM` | Eye-to-screen distance, via the mirror (cm) | 100 — to check |
 | `TRIGGER_KEY` | Key sent by the scanner trigger | `t` |
 | `RESPONSE_KEYS` | Keys counted as responses. `None` = any key other than the trigger and `Esc` (any button of the response box) | `None` |
-| `FACE_SIZE_DEG` | Size of the whole face image (deg) | 4 |
+| `FACE_SIZE_DEG` | Size of the whole face image (deg); the oval face fills almost all of it | 8 — to confirm |
+| `CHECKER_CONTRAST` | RMS contrast of the checkerboard; must equal `CONTRAST` in `prepare_faces.py` (face contrast) | 0.43 |
 | `CHECKER_LONG_DEG`, `CHECKER_SHORT_DEG` | Checkerboard rectangle (deg) | 12 × 3 |
 | `CHECK_SF_OPTIONS` | Check sizes, in cycles/deg (check size = 1 / (2 × sf)) | 0.5, 1.0 (= 1°, 0.5° checks) |
 | `PHASE_OPTIONS` | Contrast phases (0.5 = black/white inverted) | 0, 0.5 |
-| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (the other F/F and C/C trials show two different stimuli) | 2, 2 — to confirm |
+| `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (the other F/F and C/C trials show two different stimuli) | 6, 6 — to confirm |
 | `LEAD_IN_S`, `TAIL_S` | Blank before the first trial / after the last one (s) | 0, 0 |
 
 Stimulus sizes are in degrees of visual angle; they are converted to pixels from `SCREEN_RES`, `SCREEN_WIDTH_CM` and `VIEW_DIST_CM`.
