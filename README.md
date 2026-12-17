@@ -15,7 +15,7 @@ One run = 96 trials in random order, each lasting D ~ U(3.8, 5.3) s (from the fi
 | Checkerboard / Checkerboard (C/C) | 12 | 100 / 300 / 800 ms, 4 each |
 
 - Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is always on screen.
-- Every trial uses a new face (90 faces per run). Checkerboards are horizontal rectangles (12° × 3°) in 4 variants (2 check sizes × 2 contrast phases).
+- Every trial uses a new face (90 faces per run). Checkerboards are bow-ties: two polar-checkerboard wedges (45° wide, radius 1–6°), left and right of fixation, in 4 variants (2 check sizes × 2 contrast phases).
 - **Catch = the same stimulus shown twice, not the same category.** Of the 12 F/F trials, 6 show two different faces and 6 are catch trials (the same face twice); likewise for C/C (6 catch trials show the identical checkerboard twice). Currently 6 F/F + 6 C/C catch trials per run (number to confirm).
 - The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
 - **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
@@ -76,8 +76,9 @@ At the top of `delay_task.py`:
 | `RESPONSE_KEYS` | Keys counted as responses. `None` = any key other than the trigger and `Esc` (any button of the response box) | `None` |
 | `FACE_SIZE_DEG` | Size of the whole face image (deg); the oval face fills almost all of it | 8 — to confirm |
 | `CHECKER_CONTRAST` | RMS contrast of the checkerboard; must equal `CONTRAST` in `prepare_faces.py` (face contrast) | 0.43 |
-| `CHECKER_LONG_DEG`, `CHECKER_SHORT_DEG` | Checkerboard rectangle (deg) | 12 × 3 |
-| `CHECK_SF_OPTIONS` | Check sizes, in cycles/deg (check size = 1 / (2 × sf)) | 0.5, 1.0 (= 1°, 0.5° checks) |
+| `BOWTIE_INNER_DEG`, `BOWTIE_OUTER_DEG` | Inner and outer radius of the two wedges (deg) | 1, 6 — to confirm |
+| `WEDGE_ANGLE_DEG` | Angular width of each wedge, centred on the horizontal meridian (deg) | 45 — to confirm |
+| `FREQ_OPTIONS` | Check sizes: (ring width in deg, number of checks across the wedge angle) | (1°, 4), (0.5°, 8) |
 | `PHASE_OPTIONS` | Contrast phases (0.5 = black/white inverted) | 0, 0.5 |
 | `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (the other F/F and C/C trials show two different stimuli) | 6, 6 — to confirm |
 | `LEAD_IN_S`, `TAIL_S` | Blank before the first trial / after the last one (s) | 0, 0 |
@@ -90,7 +91,7 @@ Each run writes CSV files to `data/`, named `sub-<subject>_run-<run>_seed-<seed>
 
 | File | Content |
 |---|---|
-| `events` | **One row per stimulus** (192 per run; written even if the run is aborted): `trial`, `type` (FC / FF / CC), `catch`, `delta_ms`, `order` (1st / 2nd stimulus of the trial), `kind` (face / checker), `stim` (face file or checkerboard variant), `planned_onset_s`, `onset_s` (actual, from the screen flip), `offset_s`, `duration_s`, and the trial's response result: `n_presses`, `outcome` (hit / miss for catch trials, false_alarm / correct_rejection for the others, not_shown if the run was aborted before). This is the file for the GLM. |
+| `events` | **One row per stimulus** (192 per run; written even if the run is aborted): `trial`, `type` (FC / FF / CC), `catch`, `delta_ms`, `order` (1st / 2nd stimulus of the trial), `kind` (face / checker), `stim` (face file or checkerboard variant), `planned_onset_s`, `onset_s` (actual, from the screen flip), `offset_s`, `duration_s`, and the trial's response result: `n_presses`, `outcome` (hit / miss for catch trials, false_alarm / correct_rejection for the others, not_shown if the run was aborted before), and `dropped_frames`: frames lost during the trial (from its 1st stimulus to the next trial's 1st stimulus; 0 normally). This is the file for the GLM. |
 | `responses` | **One row per button press**: `key`, `time_s`, the trial it belongs to (`trial`, `type`, `catch`, `stim1`, `stim2`), `since_2nd_stim_s`, and `outcome`: hit, false_alarm, between_stimuli (pressed between the two stimuli of a trial, not scored) or before_first_trial |
 | `triggers` | Every scanner trigger: `n`, `time_s` |
 
@@ -98,7 +99,7 @@ All times are in seconds from the first trigger (T0). Onsets and offsets are the
 
 A press belongs to a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus (no fixed response window).
 
-`check_logs.py` prints: onset errors (actual − planned), stimulus durations, a per-trial table (measured delay between the two stimuli, trial duration D), the TR measured from the triggers, hits / misses / false alarms, and the list of presses. It writes no file.
+`check_logs.py` prints: onset errors (actual − planned), stimulus durations, a per-trial table (measured delay between the two stimuli, trial duration D), the TR measured from the triggers, hits / misses / false alarms, the list of presses, and at the end the trials with dropped frames (how many, and whether during a stimulus or during the fixation-only blank). It writes no file. `delay_task.py` also prints this dropped-frame list at the end of each run.
 
 ## Files
 

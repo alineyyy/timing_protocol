@@ -37,7 +37,7 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
 - Button presses only serve to keep attention; they are not used in the Δ analysis.
 
 ### Stimuli
-- **Checkerboards: horizontal only** (12° × 3° rectangle). Phase variation is kept: two contrast phases (normal / black-white inverted). Check size: currently two sizes (1° and 0.5°), see open question 2.
+- **Checkerboards: bow-tie** (two wedges, left and right of fixation, as requested after the Florent meeting). Each wedge is 45° wide, centred on the horizontal meridian, from 1° to 6° from fixation; checks are polar (rings × sectors); the left wedge mirrors the right one. Phase variation is kept: two contrast phases (normal / black-white inverted). Check size: currently two sizes, see open question 2. Drawn as an image with numpy (PsychoPy's RadialStim needs an extra plugin).
 - Faces: RADIATE (Conley et al., 2018), neutral closed mouth, aligned, oval mask, preloaded; `FACE_SIZE_DEG = 8°` (the oval face fills almost the whole image).
 - Luminance and contrast: faces and checkerboard have the same mean (the background gray) and the same RMS contrast, 0.43 (`CONTRAST` in `prepare_faces.py` = `CHECKER_CONTRAST` in `delay_task.py`).
 - White fixation cross always drawn on top.
@@ -56,14 +56,14 @@ Three files per run; the file names contain the start time, so a rerun never ove
 - Random seed: can be entered in the dialog; if left empty it is derived deterministically from subject + run number, so runs are reproducible.
 
 ### Checkerboard variants and C/C trials
-- 4 horizontal variants (2 check sizes × 2 phases), logged as `horizontal_0` … `horizontal_3`:
+- 4 bow-tie variants (2 check sizes × 2 phases), logged as `bowtie_0` … `bowtie_3`:
 
-  | Variant | Check size | Phase |
+  | Variant | Check size (ring width × checks across the 45° wedge) | Phase |
   |---|---|---|
-  | 0 | 1° | normal |
-  | 1 | 1° | inverted |
-  | 2 | 0.5° | normal |
-  | 3 | 0.5° | inverted |
+  | 0 | 1° × 4 | normal |
+  | 1 | 1° × 4 | inverted |
+  | 2 | 0.5° × 8 | normal |
+  | 3 | 0.5° × 8 | inverted |
 
 - Each checkerboard presentation uses a randomly drawn variant.
 - C/C catch trials: one variant shown twice. Other C/C trials: two different variants.
@@ -72,9 +72,10 @@ Three files per run; the file names contain the start time, so a rerun never ove
 ### Tests done
 - Run in PsychoPy 2026.2.5 on a 60 Hz screen (windowed, simulated triggers and presses): no dropped frames; measured delay between the two stimuli within 0.5 ms of the design; trial duration D within 0.3 ms of the plan; 3 frames per stimulus (60 Hz).
 - First 18 s of a real fullscreen run, aborted with Esc during the 5th trial: 1090 frames, no dropped frames.
-- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, horizontal checkerboards only, 90 distinct faces, minimum 12 frames between stimuli, identical stimuli if and only if catch (6 F/F + 6 C/C).
+- Full design checked at 120 Hz over 200 random seeds (no window): trial counts, condition balance, bow-tie checkerboards (4 variants all used), 90 distinct faces, minimum 12 frames between stimuli, identical stimuli if and only if catch (6 F/F + 6 C/C).
 - Simulated run with planned presses: hits, misses, false alarms and presses between the two stimuli of a trial all scored correctly.
 - Short simulated run with the horizontal-only version (60 Hz, windowed): no dropped frames, delay error < 1 ms.
+- Bow-tie version: 10 s windowed at 60 Hz switching bow-ties and faces every 3 frames: no dropped frames (max interval 17.3 ms).
 - **Not done yet**: a complete 7-minute run; a run on the 120 Hz stimulus PC.
 
 ---
@@ -86,7 +87,7 @@ Three files per run; the file names contain the start time, so a rerun never ove
 | ISEULT display refresh rate | 120 Hz |
 | Scanner trigger key | `t` |
 | Timing of the first trigger | After the dummy scans |
-| Checkerboard orientation | Horizontal only |
+| Checkerboard shape | Bow-tie: two wedges, left and right of fixation |
 | Checkerboard phase | Two phases (normal / inverted) kept |
 | Catch trials | Same stimulus (not same category) shown twice; only a few F/F and C/C trials. None in F/C trials (Florent) |
 | Responses | Any button counts, one hand is enough; no response window: a press between the catch trial's 2nd stimulus and the next stimulus (Florent) |
@@ -101,7 +102,7 @@ Three files per run; the file names contain the start time, so a rerun never ove
 | # | Question | Current setting | Who / where |
 |---|---|---|---|
 | 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | RADIATE neutral closed-mouth faces (proposed after Florent rejected fLoc), aligned and masked by `prepare_faces.py`. F/F catch = the same face image shown twice | Florent / Rose |
-| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face 8°; checkerboard 12° × 3°; checks 1° and 0.5° | Florent / Rose |
+| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face 8°; bow-tie wedges 45° wide, radius 1–6°; rings 1° (4 sectors) and 0.5° (8 sectors) | Florent / Rose |
 | 3 | **How to verify the actual time on the screen** (not only the logs). The logs give the time at which the frame was sent to the screen, not when the pixels actually changed | Not done yet. Options: a photodiode taped on a screen corner with a small patch flashing with each stimulus, recorded together with the triggers; or a high-speed camera filming the screen | Stimulus room (ISEULT), with Chaithya / Zaineb |
 | 4 | **Blank before and after the run** | 0 s before the first trial (the first trigger already comes after the dummy scans); 0 s after the last trial (10–15 s usually recommended to let the BOLD return) | Florent / Rose, and the scan duration with Chaithya / Zaineb |
 

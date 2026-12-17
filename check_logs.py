@@ -95,3 +95,34 @@ if len(rs):
     with pd.option_context("display.width", 200):
         print("Presses:")
         print(rs.to_string(index=False))
+
+# --- dropped frames by trial --------------------------------------------------
+# A dropped frame delays every later stimulus by one frame: it shows as a jump in
+# (actual - planned onset) between two consecutive stimuli. If the stimulus before the jump
+# lasted longer than planned, the frame was dropped while that stimulus was on screen.
+hz = 60 if np.allclose(ev.planned_onset_s * 60, np.round(ev.planned_onset_s * 60), atol=1e-3) else 120
+frame_ms = 1000 / hz
+planned_dur = round(50 / frame_ms) * frame_ms
+s, e = shown.reset_index(drop=True), err.reset_index(drop=True)
+found = {}
+for i in range(1, len(s)):
+    jump = e[i] - e[i - 1]
+    if jump > frame_ms / 2:
+        a, b = s.loc[i - 1], s.loc[i]
+        if a.duration_s * 1000 > planned_dur + frame_ms / 2:
+            where = f"during stimulus {a.order} ({a.kind}): it lasted {a.duration_s * 1000:.0f} ms"
+        elif a.trial == b.trial:
+            where = "between stimulus 1 and 2 (fixation only)"
+        else:
+            where = "after stimulus 2, before the next trial (fixation only)"
+        n, w = found.get(int(a.trial), (0, []))
+        found[int(a.trial)] = (n + int(round(jump / frame_ms)), w + [where])
+if "dropped_frames" in ev:                     # counted from every frame by delay_task.py
+    per_trial = first.dropped_frames[first.dropped_frames > 0]
+    found = {int(t): (int(n), found.get(int(t), (0, ["after the last stimulus (fixation only)"]))[1])
+             for t, n in per_trial.items()}
+print(f"\nDropped frames by trial ({hz} Hz, 1 frame = {frame_ms:.1f} ms):")
+for t, (n, where) in sorted(found.items()):
+    print(f"  trial {t}: {n} frame(s) ({n * frame_ms:.1f} ms), {'; '.join(where)}")
+if not found:
+    print("  none")

@@ -10,7 +10,8 @@ Run structure (one run):
       presses a button (any button). Participants never respond in F/C trials.
   Responses are scored per trial: presses between the trial's 2nd stimulus and the next trial's
   1st stimulus (no fixed response window).
-  Checkerboards are horizontal rectangles only, in several variants (check size x contrast phase).
+  Checkerboards are bow-ties (two polar-checkerboard wedges, left and right of fixation), in several
+  variants (check size x contrast phase).
   Each slot lasts D ~ U(3.8, 5.3) s (from first stimulus of a trial to first stimulus of the next).
   Each stimulus is shown for ~50 ms.
 
@@ -32,6 +33,7 @@ import zlib
 
 import numpy as np
 from psychopy import core, event, gui, logging, monitors, visual
+from psychopy.tools.monitorunittools import deg2pix
 
 # =============================================================================
 # PARAMETERS - check every TODO before using this on the scanner
@@ -69,14 +71,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FACE_DIR = os.path.join(HERE, "stimuli", "faces_radiate")  # RADIATE NC faces from prepare_faces.py (109 x 276x276 png)
 FACE_SIZE_DEG = 8.0               # TODO: size of the whole image (deg); the oval face fills ~96% of its height
 
-# --- Checkerboards (horizontal rectangles) ---
-CHECKER_LONG_DEG = 12.0           # TODO: long side of the rectangle (deg)
-CHECKER_SHORT_DEG = 3.0           # TODO: short side of the rectangle (deg)
-CHECK_SF_OPTIONS = [0.5, 1.0]     # spatial frequency variants (cycles/deg; 1 cycle = 2 checks)
+# --- Checkerboards (bow-tie: two wedges on the horizontal meridian, left and right of fixation) ---
+BOWTIE_INNER_DEG = 1.0            # TODO: inner radius of the wedges (deg)
+BOWTIE_OUTER_DEG = 6.0            # TODO: outer radius of the wedges (deg)
+WEDGE_ANGLE_DEG = 45.0            # TODO: angular width of each wedge (deg), centred on the horizontal meridian
+FREQ_OPTIONS = [(1.0, 4), (0.5, 8)]  # check-size variants: (ring width in deg, number of checks across the wedge angle)
 PHASE_OPTIONS = [0.0, 0.5]        # phase variants (cycles); 0.5 = contrast-inverted checkerboard
 CHECKER_CONTRAST = 0.43           # RMS contrast of the checkerboard (1 = black/white); = CONTRAST in prepare_faces.py
 CENTRAL_HOLE_DEG = 0.0            # >0: blank central disc (diameter, deg) to avoid overlap with the face
-ORIENTATIONS = ["horizontal"]      # horizontal only (decided); add "vertical" to bring it back
+ORIENTATIONS = ["bowtie"]          # one shape; variants are logged as bowtie_0 ... bowtie_3
 
 OUT_DIR = os.path.join(HERE, "data")
 
@@ -192,29 +195,43 @@ def make_window():
     return win
 
 
+def bowtie_image(ring_deg, n_ang, phase, ppd, supersample=4):
+    """Bow-tie checkerboard as an image (values -1..1, 0 = background gray), one pixel per screen pixel.
+
+    Checks are polar: rings of width ring_deg from BOWTIE_INNER_DEG outwards, and n_ang sectors
+    across each wedge. The left wedge is the mirror image of the right one. Edges are
+    anti-aliased by supersampling.
+    """
+    n = int(np.ceil(2 * BOWTIE_OUTER_DEG * ppd))           # image side, screen pixels
+    m = n * supersample
+    c = ((np.arange(m) + 0.5) / supersample - n / 2) / ppd  # pixel centres, deg from fixation
+    x, y = np.meshgrid(c, -c)
+    r = np.hypot(x, y)
+    ang = np.degrees(np.arctan2(y, np.abs(x)))             # angle from the horizontal meridian
+    half = WEDGE_ANGLE_DEG / 2
+    inside = (r >= BOWTIE_INNER_DEG) & (r <= BOWTIE_OUTER_DEG) & (np.abs(ang) <= half)
+    ring = np.floor((r - BOWTIE_INNER_DEG) / ring_deg).astype(int)
+    sector = np.floor((ang + half) / (WEDGE_ANGLE_DEG / n_ang)).astype(int)
+    sign = np.where((ring + sector + int(round(2 * phase))) % 2 == 0, 1.0, -1.0)
+    img = np.where(inside, CHECKER_CONTRAST * sign, 0.0)
+    return img.reshape(n, supersample, n, supersample).mean(axis=(1, 3)), n / ppd
+
+
 def make_checkers(win):
-    """Pre-build every checkerboard variant: {orientation: [list of drawables]}."""
+    """Pre-build every checkerboard variant: {shape: [list of drawables]}."""
+    ppd = deg2pix(1.0, win.monitor)                        # PsychoPy's own deg -> pixel factor
+    n_rings = [(BOWTIE_OUTER_DEG - BOWTIE_INNER_DEG) / ring for ring, _ in FREQ_OPTIONS]
+    for ring, nr in zip(FREQ_OPTIONS, n_rings):
+        if abs(nr - round(nr)) > 1e-6:
+            print(f"WARNING: ring width {ring[0]} deg gives {nr:.2f} rings: partial ring at the outer edge")
     variants = {}
-    for ori in ORIENTATIONS:
-        size = ((CHECKER_LONG_DEG, CHECKER_SHORT_DEG) if ori == "horizontal"
-                else (CHECKER_SHORT_DEG, CHECKER_LONG_DEG))
-        variants[ori] = []
-        for sf in CHECK_SF_OPTIONS:
-            off = []
-            for side in size:
-                n_checks = side * sf * 2           # 1 cycle = 2 checks
-                if abs(n_checks - round(n_checks)) > 1e-6:
-                    print(f"WARNING: {side} deg at sf={sf} is {n_checks:.2f} checks: partial checks at the edges")
-                # PsychoPy centres the texture on the middle of a check: with an even number of
-                # checks that leaves half checks at both ends, so shift by half a check (0.25 cycle)
-                off.append(0.25 if int(round(n_checks)) % 2 == 0 else 0.0)
+    for shape in ORIENTATIONS:
+        variants[shape] = []
+        for ring_deg, n_ang in FREQ_OPTIONS:
             for ph in PHASE_OPTIONS:
-                # sqrXsqr = sign(sin x) * sign(sin y): shift x only. Shifting x AND y by half a
-                # cycle flips both signs and gives back the identical checkerboard.
-                stim = visual.GratingStim(win, tex="sqrXsqr", mask=None, size=size, sf=sf,
-                                          phase=(ph + off[0], off[1]), contrast=CHECKER_CONTRAST,
-                                          interpolate=False)
-                variants[ori].append([stim])
+                img, size_deg = bowtie_image(ring_deg, n_ang, ph, ppd)
+                stim = visual.ImageStim(win, image=img, size=size_deg, interpolate=False)
+                variants[shape].append([stim])
     return variants
 
 
@@ -375,22 +392,53 @@ def save_logs(prefix, events, responses, triggers, flips, aborted):
         ev.setdefault("offset_s", "")
         ev["duration_s"] = (ev["offset_s"] - ev["onset_s"]) if "" not in (ev["onset_s"], ev["offset_s"]) else ""
     score_responses(events, responses)
+    drops = find_dropped_frames(events, flips)
+    for ev in events:
+        ev["dropped_frames"] = sum(d["lost_frames"] for d in drops if d["trial"] == ev["trial"])
 
     write("events", events, ["trial", "type", "catch", "delta_ms", "order", "kind", "stim", "planned_onset_s",
-                             "onset_s", "offset_s", "duration_s", "n_presses", "outcome"])
+                             "onset_s", "offset_s", "duration_s", "n_presses", "outcome", "dropped_frames"])
     write("responses", responses, ["key", "time_s", "trial", "type", "catch", "stim1", "stim2",
                                    "since_2nd_stim_s", "outcome"])
     write("triggers", triggers, ["n", "time_s"])
 
-    intervals = np.diff(flips)
-    n_dropped = int(np.sum(intervals > 1.5 * FRAME_S))
-    print(f"Frames: {len(flips)}, dropped: {n_dropped}, aborted: {aborted}")
+    print(f"Frames: {len(flips)}, dropped: {sum(d['lost_frames'] for d in drops)}, aborted: {aborted}")
     print(f"Triggers: {len(triggers)}" + (f", median TR {np.median(np.diff([r['time_s'] for r in triggers])):.3f} s"
                                          if len(triggers) > 1 else ""))
     trial_out = {ev["trial"]: ev["outcome"] for ev in events}
     out = list(trial_out.values())
     print(f"Catch trials: {out.count('hit')} hit(s), {out.count('miss')} miss(es); "
           f"false alarms: {out.count('false_alarm')} trial(s); presses: {len(responses)}")
+    if drops:
+        print("Dropped frames by trial:")
+        for d in drops:
+            print(f"  trial {d['trial']}: {d['lost_frames']} frame(s) ({d['lost_frames'] * FRAME_S * 1000:.1f} ms) "
+                  f"at t = {d['time_s']:.3f} s, {d['where']}")
+    else:
+        print("Dropped frames by trial: none")
+
+
+def find_dropped_frames(events, flips):
+    """Every late flip: which trial it fell in, how many frames were lost, and what was on screen.
+
+    A flip interval longer than 1.5 frames means the previous frame stayed on screen too long.
+    It belongs to the trial whose 1st stimulus came last before it (from that stimulus to the
+    next trial's 1st stimulus). 'during stimulus' = the frame that stayed too long showed a
+    stimulus, so that stimulus lasted longer than planned; 'blank' = only the fixation cross.
+    """
+    starts = sorted((ev["frame"], ev["trial"]) for ev in events if ev["order"] == 1)
+    on_screen = {f: ev for ev in events for f in range(ev["frame"], ev["frame"] + STIM_FRAMES)}
+    drops = []
+    for k, dt_s in enumerate(np.diff(flips)):
+        if dt_s <= 1.5 * FRAME_S:
+            continue
+        started = [n for f, n in starts if f <= k]
+        ev = on_screen.get(k)
+        where = (f"during stimulus (trial {ev['trial']}, stimulus {ev['order']}, {ev['kind']})"
+                 if ev is not None else "blank (fixation only)")
+        drops.append({"trial": started[-1] if started else "before_first_trial", "time_s": flips[k],
+                      "lost_frames": int(round(dt_s / FRAME_S)) - 1, "where": where})
+    return drops
 
 
 def main():
@@ -423,7 +471,7 @@ def main():
         core.quit()
 
     trials, total_frames = make_trials(rng)
-    n_var = len(CHECK_SF_OPTIONS) * len(PHASE_OPTIONS)
+    n_var = len(FREQ_OPTIONS) * len(PHASE_OPTIONS)
     events = assign_stimuli(trials, face_files, n_var, rng)
     used_faces = {ev["stim"] for ev in events if ev["kind"] == "face"}
     face_stims = {f: visual.ImageStim(win, image=f, size=FACE_SIZE_DEG) for f in used_faces}  # preload
