@@ -10,10 +10,10 @@ Run structure (one run):
       presses a button (any button). Participants never respond in F/C trials.
   Responses are scored per trial: presses between the trial's 2nd stimulus and the next trial's
   1st stimulus (no fixed response window).
-  Checkerboards are bow-ties (two polar-checkerboard wedges, left and right of fixation), in several
+  Checkerboards are bow-ties (two polar-checkerboard wedges meeting at the centre), in several
   variants (check size x contrast phase).
   Each slot lasts D ~ U(3.8, 5.3) s (from first stimulus of a trial to first stimulus of the next).
-  Each stimulus is shown for ~50 ms.
+  Each stimulus is shown for ~50 ms. The fixation cross is shown between stimuli only.
 
 All timing is done in screen FRAMES (120 Hz -> 1 frame = 8.33 ms).
 The run starts at the first scanner trigger (TTL converted to a key press).
@@ -73,10 +73,11 @@ FACE_DIR = os.path.join(HERE, "stimuli", "faces_radiate")  # RADIATE NC faces fr
 FACE_SIZE_DEG = 8.0               # TODO: size of the whole image (deg); the oval face fills ~96% of its height
 
 # --- Checkerboards (bow-tie: two wedges on the horizontal meridian, left and right of fixation) ---
-BOWTIE_INNER_DEG = 1.0            # TODO: inner radius of the wedges (deg)
+BOWTIE_INNER_DEG = 0.0            # TODO: inner radius of the wedges (deg); 0 = the two wedges meet at the centre
 BOWTIE_OUTER_DEG = 6.0            # TODO: outer radius of the wedges (deg)
-WEDGE_ANGLE_DEG = 45.0            # TODO: angular width of each wedge (deg), centred on the horizontal meridian
-FREQ_OPTIONS = [(1.0, 4), (0.5, 8)]  # check-size variants: (ring width in deg, number of checks across the wedge angle)
+WEDGE_ANGLE_DEG = 55.0            # TODO: angular width of each wedge (deg), centred on the horizontal meridian
+FREQ_OPTIONS = [(1.0, 6), (0.5, 12)]  # check-size variants: (ring width in deg, number of checks across the wedge angle);
+                                     # checks are about square at the outer edge (example image: ~0.5 deg rings)
 PHASE_OPTIONS = [0.0, 0.5]        # phase variants (cycles); 0.5 = contrast-inverted checkerboard
 CHECKER_CONTRAST = 0.43           # RMS contrast of the checkerboard (1 = black/white); = CONTRAST in prepare_faces.py
 CENTRAL_HOLE_DEG = 0.0            # >0: blank central disc (diameter, deg) to avoid overlap with the face
@@ -263,13 +264,11 @@ def check_refresh(win):
 def preview(win, variants, face_files, hole, fixation):
     for ori in variants:
         for idx in range(len(variants[ori])):
-            draw_checker(variants, (ori, idx), hole)
-            fixation.draw()
+            draw_checker(variants, (ori, idx), hole)   # no fixation cross on the stimuli
             win.flip()
             core.wait(1.0)
     for f in face_files[:5]:
         visual.ImageStim(win, image=f, size=FACE_SIZE_DEG).draw()
-        fixation.draw()
         win.flip()
         core.wait(1.0)
 
@@ -312,7 +311,8 @@ def run(win, events, total_frames, variants, face_stims, hole, fixation, out_pre
                     face_stims[ev["stim"]].draw()
                 else:
                     draw_checker(variants, ev["stim"], hole)
-            fixation.draw()          # drawn last so it stays visible on top of the stimuli
+            else:
+                fixation.draw()      # fixation cross only between stimuli, never on a face or checkerboard
             t_flip = win.flip() - flip_t0
             flips.append(t_flip)
             if i is not None and f == events[i]["frame"]:

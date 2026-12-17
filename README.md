@@ -14,8 +14,8 @@ One run = 96 trials in random order, each lasting D ~ U(3.8, 5.3) s (from the fi
 | Face / Face (F/F) | 12 | 100 / 300 / 800 ms, 4 each |
 | Checkerboard / Checkerboard (C/C) | 12 | 100 / 300 / 800 ms, 4 each |
 
-- Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is always on screen.
-- Every trial uses a new face (90 faces per run). Checkerboards are bow-ties: two polar-checkerboard wedges (45° wide, radius 1–6°), left and right of fixation, in 4 variants (2 check sizes × 2 contrast phases).
+- Each stimulus is shown for 50 ms (6 frames at 120 Hz). A white fixation cross is shown between stimuli only (not on the faces or checkerboards).
+- Every trial uses a new face (90 faces per run). Checkerboards are bow-ties: two polar-checkerboard wedges (55° wide, radius 0–6°, their tips meeting at the centre), left and right of the centre, in 4 variants (2 check sizes × 2 contrast phases).
 - **Catch = the same stimulus shown twice, not the same category.** Of the 12 F/F trials, 6 show two different faces and 6 are catch trials (the same face twice); likewise for C/C (6 catch trials show the identical checkerboard twice). Currently 6 F/F + 6 C/C catch trials per run (number to confirm).
 - The participant presses a button only on catch trials; **any button counts** (one hand is enough). No response in F/C trials.
 - **No fixed response window**: a press counts for a trial if it comes after the trial's 2nd stimulus and before the next trial's 1st stimulus. `delay_task.py` scores this itself (columns `n_presses` and `outcome` = hit / miss / false_alarm / correct_rejection in the `events` log; each press is labelled in the `responses` log).
@@ -77,9 +77,9 @@ At the top of `delay_task.py`:
 | `RESPONSE_KEYS` | Keys counted as responses. `None` = any key other than the trigger and `Esc` (any button of the response box) | `None` |
 | `FACE_SIZE_DEG` | Size of the whole face image (deg); the oval face fills almost all of it | 8 — to confirm |
 | `CHECKER_CONTRAST` | RMS contrast of the checkerboard; must equal `CONTRAST` in `prepare_faces.py` (face contrast) | 0.43 |
-| `BOWTIE_INNER_DEG`, `BOWTIE_OUTER_DEG` | Inner and outer radius of the two wedges (deg) | 1, 6 — to confirm |
-| `WEDGE_ANGLE_DEG` | Angular width of each wedge, centred on the horizontal meridian (deg) | 45 — to confirm |
-| `FREQ_OPTIONS` | Check sizes: (ring width in deg, number of checks across the wedge angle) | (1°, 4), (0.5°, 8) |
+| `BOWTIE_INNER_DEG`, `BOWTIE_OUTER_DEG` | Inner and outer radius of the two wedges (deg) | 0, 6 — to confirm |
+| `WEDGE_ANGLE_DEG` | Angular width of each wedge, centred on the horizontal meridian (deg) | 55 — to confirm |
+| `FREQ_OPTIONS` | Check sizes: (ring width in deg, number of checks across the wedge angle) | (1°, 6), (0.5°, 12) |
 | `PHASE_OPTIONS` | Contrast phases (0.5 = black/white inverted) | 0, 0.5 |
 | `N_CATCH_FF`, `N_CATCH_CC` | Number of catch trials per run (the other F/F and C/C trials show two different stimuli) | 6, 6 — to confirm |
 | `LEAD_IN_S`, `TAIL_S` | Blank before the first trial / after the last one (s) | 0, 0 |

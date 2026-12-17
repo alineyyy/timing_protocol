@@ -37,10 +37,10 @@ Copy the whole `delay_task/` folder to the stimulus PC, including `stimuli/`.
 - Button presses only serve to keep attention; they are not used in the Δ analysis.
 
 ### Stimuli
-- **Checkerboards: bow-tie** (two wedges, left and right of fixation, as requested after the Florent meeting). Each wedge is 45° wide, centred on the horizontal meridian, from 1° to 6° from fixation; checks are polar (rings × sectors); the left wedge mirrors the right one. Phase variation is kept: two contrast phases (normal / black-white inverted). Check size: currently two sizes, see open question 2. Drawn as an image with numpy (PsychoPy's RadialStim needs an extra plugin).
+- **Checkerboards: bow-tie** (two wedges, left and right of fixation, as requested after the Florent meeting). Shape taken from an example image: each wedge is 55° wide, centred on the horizontal meridian, from the centre (the two tips meet) to 6°; checks are polar (rings × sectors); the left wedge mirrors the right one. Phase variation is kept: two contrast phases (normal / black-white inverted). Check size: currently two sizes, see open question 2. Drawn as an image with numpy (PsychoPy's RadialStim needs an extra plugin).
 - Faces: RADIATE (Conley et al., 2018), neutral closed mouth, aligned, oval mask, preloaded; `FACE_SIZE_DEG = 8°` (the oval face fills almost the whole image).
 - Luminance and contrast: faces and checkerboard have the same mean (the background gray) and the same RMS contrast, 0.43 (`CONTRAST` in `prepare_faces.py` = `CHECKER_CONTRAST` in `delay_task.py`).
-- White fixation cross always drawn on top.
+- White fixation cross between stimuli only: it is not drawn on the faces or on the checkerboards.
 
 ### Timing
 - All timing is in screen frames: at 120 Hz, 50 ms = 6 frames; 100 / 300 / 800 ms = 12 / 36 / 96 frames.
@@ -58,12 +58,12 @@ Three files per run; the file names contain the start time, so a rerun never ove
 ### Checkerboard variants and C/C trials
 - 4 bow-tie variants (2 check sizes × 2 phases), logged as `bowtie_0` … `bowtie_3`:
 
-  | Variant | Check size (ring width × checks across the 45° wedge) | Phase |
+  | Variant | Check size (ring width × checks across the 55° wedge) | Phase |
   |---|---|---|
-  | 0 | 1° × 4 | normal |
-  | 1 | 1° × 4 | inverted |
-  | 2 | 0.5° × 8 | normal |
-  | 3 | 0.5° × 8 | inverted |
+  | 0 | 1° × 6 | normal |
+  | 1 | 1° × 6 | inverted |
+  | 2 | 0.5° × 12 | normal |
+  | 3 | 0.5° × 12 | inverted |
 
 - Each checkerboard presentation uses a randomly drawn variant.
 - C/C catch trials: one variant shown twice. Other C/C trials: two different variants.
@@ -92,7 +92,7 @@ Three files per run; the file names contain the start time, so a rerun never ove
 | Catch trials | Same stimulus (not same category) shown twice; only a few F/F and C/C trials. None in F/C trials (Florent) |
 | Responses | Any button counts, one hand is enough; no response window: a press between the catch trial's 2nd stimulus and the next stimulus (Florent) |
 | A new face on every trial | Yes, faces must differ across trials |
-| Fixation cross colour | White |
+| Fixation cross | White, between stimuli only (not on faces or checkerboards) |
 | Trigger timestamp precision | Frame-level (≈ 8 ms at 120 Hz) is enough |
 
 ---
@@ -102,7 +102,7 @@ Three files per run; the file names contain the start time, so a rerun never ove
 | # | Question | Current setting | Who / where |
 |---|---|---|---|
 | 1 | **Face image dataset**, and **should the F/F catch trial show the same face twice?** | RADIATE neutral closed-mouth faces (proposed after Florent rejected fLoc), aligned and masked by `prepare_faces.py`. F/F catch = the same face image shown twice | Florent / Rose |
-| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face 8°; bow-tie wedges 45° wide, radius 1–6°; rings 1° (4 sectors) and 0.5° (8 sectors) | Florent / Rose |
+| 2 | **Size of the face images and of the checkerboard** (including check size, and whether to keep two check sizes or use one) | Face 8°; bow-tie wedges 55° wide, radius 0–6°; rings 1° (6 sectors) and 0.5° (12 sectors) | Florent / Rose |
 | 3 | **How to verify the actual time on the screen** (not only the logs). The logs give the time at which the frame was sent to the screen, not when the pixels actually changed | Not done yet. Options: a photodiode taped on a screen corner with a small patch flashing with each stimulus, recorded together with the triggers; or a high-speed camera filming the screen | Stimulus room (ISEULT), with Chaithya / Zaineb |
 | 4 | **Blank before and after the run** | 0 s before the first trial (the first trigger already comes after the dummy scans); 0 s after the last trial (10–15 s usually recommended to let the BOLD return) | Florent / Rose, and the scan duration with Chaithya / Zaineb |
 
