@@ -59,6 +59,7 @@ python key_test.py                     # print the key names sent by the respons
 2. The screen shows the fixation cross and waits for the first trigger (`t`). The first trigger defines t = 0.
 3. Later triggers and button presses are logged and printed in the terminal.
 4. `Esc` aborts the run; the logs are still saved.
+5. To avoid random stalls (dropped frames), Python garbage collection is turned off during the run and the process asks for real-time priority (`core.rush`). The terminal prints `High priority: on`, or `refused` if the Linux user lacks the permission (the run still works, at normal priority). Other things that cause dropped frames: a Wayland session on Ubuntu (log in with "Ubuntu on Xorg"; check with `echo $XDG_SESSION_TYPE`), a laptop on battery or power-saving mode, other programs running, vsync disabled in the graphics driver.
 
 To test without a scanner, press `t` on the keyboard to start (and every few seconds to simulate TRs), and press any key (other than `t` / `Esc`) when the same stimulus appears twice.
 

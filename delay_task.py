@@ -25,6 +25,7 @@ Usage:
 """
 
 import csv
+import gc
 import glob
 import os
 import sys
@@ -295,6 +296,13 @@ def run(win, events, total_frames, variants, face_stims, hole, fixation, out_pre
     triggers = [{"n": 1, "time_s": 0.0}]   # the 1st trigger defines t = 0
     print("TR   1  t =    0.000 s")
     aborted = False
+    # Avoid random stalls during the run: no Python garbage collection (memory is freed at the
+    # end) and real-time priority (on Linux this needs permission; if refused, a warning is logged
+    # and the run goes on at normal priority)
+    gc.collect()
+    gc.disable()
+    rushed = core.rush(True)
+    print(f"High priority: {'on' if rushed else 'refused (normal priority)'}")
     try:
         for f in range(total_frames):
             i = by_frame.get(f)
@@ -326,6 +334,8 @@ def run(win, events, total_frames, variants, face_stims, hole, fixation, out_pre
             if aborted:
                 break
     finally:                         # keep the logs even if something crashes mid-run
+        core.rush(False)
+        gc.enable()
         save_logs(out_prefix, events, responses, triggers, flips, aborted)
 
 
