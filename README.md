@@ -48,10 +48,21 @@ For each of the 109 models, it aligns the face to the average face (shift + scal
 python delay_task.py --preview         # show every checkerboard variant and 5 faces (no trigger)
 python delay_task.py                   # real run at 120 Hz: waits for the scanner trigger
 python delay_task.py --hz 60           # same, on a 60 Hz screen (for testing on a laptop)
+python delay_task.py --screen 1        # show the task on screen 1 (if several screens are connected)
 python check_logs.py                   # check the logs of the latest run
 python check_logs.py data/sub-01_run-1 # latest run of subject 01, run 1
 python key_test.py                     # print the key names sent by the response box / trigger
 ```
+
+### Check the stimulus computer first (Ubuntu)
+
+1. **Session type**: run `echo $XDG_SESSION_TYPE`. It should print `x11`. If it prints `wayland`, log out, choose "Ubuntu on Xorg" on the login screen (gear icon) and log in again. Under Wayland the script runs, but frames may be dropped and the logged onset times may not match what is really on the screen.
+2. **Resolution and refresh rate**: run `xrandr`. Each connected screen is listed, and the mode in use is marked with `*`, for example `1920x1080  120.00*+`.
+   - The resolution must match `SCREEN_RES`.
+   - The refresh rate must be 120 Hz (`REFRESH_HZ`). If the screen supports it but is not using it: `xrandr --output <name> --mode 1920x1080 --rate 120`, where `<name>` is the output name shown by `xrandr` (e.g. `DP-1`).
+3. **Several screens**: at the start, `delay_task.py` prints the connected screens and their numbers. If the task appears on the wrong one, use `--screen <number>` or change `SCREEN_INDEX`. These numbers can differ from the order shown by `xrandr`.
+4. **Sizes**: set `SCREEN_WIDTH_CM` and `VIEW_DIST_CM` to the real values, then look at the stimuli with `python delay_task.py --preview`.
+5. **Warnings**: the terminal must not show `WARNING: expected 120 Hz` (wrong refresh rate) or `WARNING: SCREEN_RES is ...` (wrong resolution).
 
 ### During a run
 
@@ -59,7 +70,7 @@ python key_test.py                     # print the key names sent by the respons
 2. The screen shows the fixation cross and waits for the first trigger (`t`). The first trigger defines t = 0.
 3. Later triggers and button presses are logged and printed in the terminal.
 4. `Esc` aborts the run; the logs are still saved.
-5. To avoid random stalls (dropped frames), Python garbage collection is turned off during the run and the process asks for real-time priority (`core.rush`). The terminal prints `High priority: on`, or `refused` if the Linux user lacks the permission (the run still works, at normal priority). Other things that cause dropped frames: a Wayland session on Ubuntu (log in with "Ubuntu on Xorg"; check with `echo $XDG_SESSION_TYPE`), a laptop on battery or power-saving mode, other programs running, vsync disabled in the graphics driver.
+5. To avoid random stalls (dropped frames), Python garbage collection is turned off during the run and the process asks for real-time priority (`core.rush`). The terminal prints `High priority: on`, or `refused` if the Linux user lacks the permission (the run still works, at normal priority). Other things that cause dropped frames: a Wayland session on Ubuntu (see above), a laptop on battery or power-saving mode, other programs running, vsync disabled in the graphics driver.
 
 To test without a scanner, press `t` on the keyboard to start (and every few seconds to simulate TRs), and press any key (other than `t` / `Esc`) when the same stimulus appears twice.
 
@@ -70,6 +81,7 @@ At the top of `delay_task.py`:
 | Parameter | Meaning | Current value |
 |---|---|---|
 | `REFRESH_HZ` | Display refresh rate (can be overridden with `--hz`) | 120 |
+| `SCREEN_INDEX` | Which screen shows the task, if several are connected (can be overridden with `--screen`) | 0 |
 | `SCREEN_RES` | Screen resolution (pixels) | (1920, 1080) — to check |
 | `SCREEN_WIDTH_CM` | Physical width of the displayed image (cm) | 60 — to check |
 | `VIEW_DIST_CM` | Eye-to-screen distance, via the mirror (cm) | 100 — to check |

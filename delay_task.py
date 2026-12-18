@@ -22,6 +22,7 @@ Usage:
   python delay_task.py            # normal run (waits for the scanner trigger)
   python delay_task.py --preview  # shows every checkerboard variant and a few faces, no trigger
   python delay_task.py --hz 60    # test on a 60 Hz screen (all timings converted to 60 Hz frames)
+  python delay_task.py --screen 1 # show the task on screen 1 (the list of screens is printed at the start)
 """
 
 import csv
@@ -33,6 +34,7 @@ import time
 import zlib
 
 import numpy as np
+import pyglet
 from psychopy import core, event, gui, logging, monitors, visual
 from psychopy.tools.monitorunittools import deg2pix
 
@@ -44,6 +46,9 @@ from psychopy.tools.monitorunittools import deg2pix
 REFRESH_HZ = 120                  # ISEULT display (confirmed)
 if "--hz" in sys.argv:            # e.g. "--hz 60" to test on a 60 Hz laptop without editing this file
     REFRESH_HZ = int(sys.argv[sys.argv.index("--hz") + 1])
+SCREEN_INDEX = 0                  # which screen shows the task, if several are connected (0 = first one)
+if "--screen" in sys.argv:        # e.g. "--screen 1" to change it without editing this file
+    SCREEN_INDEX = int(sys.argv[sys.argv.index("--screen") + 1])
 SCREEN_RES = (1920, 1080)         # TODO: resolution of the scanner display (pixels)
 SCREEN_WIDTH_CM = 60.0            # TODO: physical width of the screen (cm)
 VIEW_DIST_CM = 100.0              # TODO: eye-to-screen distance, via the mirror (cm)
@@ -188,10 +193,23 @@ def assign_stimuli(trials, face_files, n_variants_per_ori, rng):
 # STIMULI
 # =============================================================================
 
+def check_screen():
+    """Print the connected screens and check SCREEN_INDEX and SCREEN_RES."""
+    screens = pyglet.canvas.get_display().get_screens()    # same list and numbering as PsychoPy
+    print("Screens:")
+    for i, s in enumerate(screens):
+        print(f"  {i}: {s.width} x {s.height}{'  <- used for the task' if i == SCREEN_INDEX else ''}")
+    if not 0 <= SCREEN_INDEX < len(screens):
+        sys.exit(f"Screen {SCREEN_INDEX} does not exist: choose a number from the list above")
+    res = (screens[SCREEN_INDEX].width, screens[SCREEN_INDEX].height)
+    if FULLSCREEN and res != tuple(SCREEN_RES):
+        print(f"WARNING: SCREEN_RES is {SCREEN_RES} but this screen is {res} - stimulus sizes will be wrong")
+
+
 def make_window():
     mon = monitors.Monitor("scanner_screen", width=SCREEN_WIDTH_CM, distance=VIEW_DIST_CM)
     mon.setSizePix(SCREEN_RES)
-    win = visual.Window(size=SCREEN_RES, fullscr=FULLSCREEN, monitor=mon, units="deg",
+    win = visual.Window(size=SCREEN_RES, fullscr=FULLSCREEN, screen=SCREEN_INDEX, monitor=mon, units="deg",
                         color=BG_COLOR, colorSpace="rgb", allowGUI=False, waitBlanking=True)
     win.mouseVisible = False
     return win
@@ -468,6 +486,7 @@ def main():
         # check before opening the fullscreen window, otherwise the error is hidden behind it
         sys.exit(f"Found {len(face_files)} face images in '{FACE_DIR}', need {n_faces_needed()}")
 
+    check_screen()
     win = make_window()
     check_refresh(win)
     fixation = make_fixation(win)
